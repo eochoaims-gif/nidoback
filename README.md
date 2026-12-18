@@ -1,0 +1,317 @@
+# Nido — Backend (NestJS)
+
+API REST para el frontend `nido-marketplace` (Next.js). Sustituye lo que hoy el prototipo guarda en `localStorage` e IndexedDB: cuentas, catálogo, anuncios del anunciante, verificación, planes, favoritos, notificaciones y recorridos 360°.
+
+- **NestJS 11** + **TypeScript** (modo estricto)
+- **PostgreSQL** + **Prisma 7** (cliente generado en `src/generated/prisma`, adaptador `@prisma/adapter-pg`)
+- **JWT**: access token corto (Bearer) + refresh token rotativo en cookie HttpOnly
+- **pnpm 10** (igual que el frontend)
+
+> Los planes y precios son demostrativos: **no hay cobros reales**. El catálogo inicial (`n001`…`n009`) es el mismo catálogo ficticio del frontend.
+
+## Puesta en marcha
+
+Requisitos: Node.js 22+ y pnpm 10.
+
+```bash
+pnpm install
+cp .env.example .env          # y genere JWT_ACCESS_SECRET (ver comentario en el archivo)
+```
+
+Base de datos, a elegir:
+
+| Opción | Pasos | `DATABASE_URL` |
+| --- | --- | --- |
+| **Docker** | `docker compose up -d` | `postgresql://nido:nido@localhost:5432/nido?schema=public` |
+| **Sin Docker** (Prisma Postgres local) | `pnpm exec prisma dev --name nido --detach` (muestra la URL) | La URL que imprime, añadiendo `&connection_limit=1&pgbouncer=true` |
+| PostgreSQL instalado | Cree la base `nido` | `postgresql://usuario:clave@localhost:5432/nido` |
+| **Compartida (Render)** | Pida la URL externa al equipo (Render → Database → Connections). Ya tiene migraciones y seed. | `postgresql://…render.com/nido_ydhg?sslmode=verify-full&connection_limit=5` |
+
+> `prisma dev` usa PGlite y solo admite una conexión: `connection_limit=1` se traduce al tamaño del pool de `pg` (`src/prisma/pg-pool-config.ts`); `pgbouncer` ya no hace falta en Prisma 7, pero se ignora si está. Es solo para desarrollo. Para pararla: `pnpm exec prisma dev stop nido`.
+>
+> **Base compartida:** la usan varias personas a la vez. `pnpm prisma:deploy` solo aplica migraciones nuevas; **no** ejecute `prisma migrate reset`, `db push --force-reset` ni las pruebas e2e contra ella (las e2e se niegan). Cree las migraciones en una base local y aplíquelas aquí cuando estén revisadas. Las credenciales van solo en `.env` (no versionado); si se filtran, rótelas en Render.
+>
+> **Prisma 7:** la URL y el seed se configuran en `prisma.config.ts` (carga `.env` con dotenv). El cliente se genera en `src/generated/prisma` (no se versiona): `pnpm install` lo genera automáticamente y, tras cambiar el schema, `pnpm prisma:generate`. Importe los tipos y enums desde ese directorio, nunca desde `@prisma/client`. `migrate dev` ya no ejecuta `generate` ni el seed: hágalo a mano.
+
+```bash
+pnpm prisma:deploy            # aplica las migraciones (o pnpm prisma:migrate en desarrollo)
+pnpm db:seed                  # planes, administrador y catálogo de demostración
+pnpm start:dev                # http://localhost:4000/api/v1  ·  Swagger: /api/v1/docs
+```
+
+| Comando | Uso |
+| --- | --- |
+| `pnpm start:dev` | Servidor con recarga. |
+| `pnpm build` / `pnpm start:prod` | Compilación y ejecución de producción. |
+| `pnpm typecheck` | Comprobación de tipos. |
+| `pnpm test` | Pruebas unitarias del dominio (máquina de estados, filtros, reglas). |
+| `pnpm test:e2e` | Pruebas de extremo a extremo contra una base de datos **solo de pruebas** (ver «Pruebas e2e»). |
+| `pnpm prisma:migrate` | Crea una migración tras cambiar `prisma/schema.prisma` (luego `pnpm prisma:generate`). |
+| `pnpm prisma:generate` | Regenera el cliente en `src/generated/prisma`. |
+| `pnpm openapi` | Genera `openapi/nido-api.json` (Swagger). |
+| `pnpm db:seed` | Seed idempotente. |
+| `pnpm admin:create` | Crea o promueve un administrador (ver «Administradores»). |
+
+El seed crea el administrador con `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` (mín. 12 caracteres) y el anunciante de demostración `demo-anunciante@nido.example`, que solo admite inicio de sesión si define `SEED_DEMO_PASSWORD`.
+
+### Administradores
+
+No existe ninguna ruta HTTP para crear administradores. Hay dos vías, ambas desde la terminal de alguien con acceso a la base:
+
+- **El primero**: `pnpm db:seed` con `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`. Es idempotente y no sobrescribe la contraseña de un administrador que ya existe. En producción se ejecuta una vez al desplegar; después puede retirar esas variables del entorno.
+- **Los siguientes** (o si prefiere no usar el seed): `pnpm admin:create`.
+
+```bash
+pnpm admin:create                                         # pregunta correo, nombre y contraseña (oculta, dos veces)
+pnpm admin:create --email ana@nido.ch --name "Ana Weber"
+pnpm admin:create --email ana@nido.ch --name "Ana Weber" --generate-password   # la muestra una sola vez
+pnpm admin:create --email ana@nido.ch --promote           # cuenta existente → ADMIN (cierra sus sesiones)
+pnpm admin:create --help
+```
+
+- La contraseña nunca va como argumento (quedaría en el historial). Para automatizar: `NIDO_ADMIN_PASSWORD` y `--yes`.
+- Exige 12 caracteres como mínimo más la política general (no común, no trivial, sin nombre ni correo). Se guarda con Argon2id, igual que en la API.
+- Antes de escribir muestra la base de destino (host y nombre, sin credenciales) y pide confirmación. **Compruebe que es la base que quiere** (`.env` puede apuntar a la compartida de Render).
+- Si la cuenta ya es administradora, no cambia nada. Una cuenta existente solo se promueve con `--promote` (sin tocar su contraseña).
+- Código de salida: 0 si todo fue bien o no había nada que cambiar; 2 si hay un error o falta la confirmación.
+
+## Arquitectura
+
+```
+src/
+  main.ts                 Helmet, CORS, cookies, validación global, /media y Swagger
+  app.module.ts           Guards globales: Throttler → JWT → Roles
+  config/                 Variables de entorno validadas al arrancar
+  prisma/                 PrismaService (global, adaptador pg) y configuración del pool
+  generated/prisma/       Cliente de Prisma generado (no editar ni versionar)
+  common/                 Decoradores (@Public, @Roles, @CurrentUser), guards, filtros, eventos de dominio
+  modules/
+    auth/                 Registro, login, refresh rotativo, logout, cambio de contraseña
+    users/                Perfil propio
+    plans/                Catálogo de planes (público) y edición (admin)
+    properties/
+      domain/             Máquina de estados, reglas de envío a revisión, geometría
+      catalog/            Catálogo público (filtros = parámetros de URL del frontend)
+      owner/              Anuncios del anunciante, medios y recorrido 360°
+      admin/              Moderación
+      property-expiration.scheduler.ts
+    favorites/            Favoritos y sincronización desde localStorage
+    advertisers/          Onboarding, documentos, verificación y plan; revisión admin
+    notifications/        Bandeja y listener de eventos
+    storage/              Almacenamiento de archivos (Strategy) y políticas de subida
+    admin/  health/
+prisma/
+  schema.prisma  migrations/  seed.ts  seed-data/demo-properties.json
+prisma.config.ts          Configuración de la CLI de Prisma 7 (schema, migraciones, seed, URL)
+```
+
+Con `prisma dev` (PGlite) `migrate dev` no puede crear la base de sombra. Alternativa: genere el SQL comparando la BD con el schema y aplíquelo con `deploy`:
+
+```bash
+mkdir prisma/migrations/AAAAMMDDHHMMSS_nombre
+pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script > prisma/migrations/AAAAMMDDHHMMSS_nombre/migration.sql
+pnpm prisma:deploy && pnpm prisma:generate
+```
+
+### Patrones de diseño
+
+| Patrón | Dónde | Para qué |
+| --- | --- | --- |
+| **State Machine** | `properties/domain/property-status.machine.ts` | Única fuente de verdad del ciclo `draft → in_review → published → …`. Separa lo que hace el anunciante, el administrador y el sistema. |
+| **Strategy** | `storage/storage.provider.ts` + `LocalDiskStorage` | Cambiar a S3/R2/Cloudinary con una línea en `StorageModule`. |
+| **Builder** | `catalog/catalog-query.builder.ts` | Traduce los filtros del catálogo a una consulta Prisma, probado de forma aislada. |
+| **Observer** (eventos de dominio) | `common/events` + `notifications.listener.ts` | La moderación emite eventos; las notificaciones los consumen sin acoplarse. |
+| **Policy / Specification** | `submission.policy.ts`, `verification.policy.ts` | Reglas de completitud equivalentes a las del frontend, reutilizables y con pruebas. |
+| **Mapper / DTO** | `property.mapper.ts`, `user.mapper.ts` | Separa el modelo de BD de la vista pública, la del anunciante y la de administración. |
+| **Guards + decoradores** | `@Public()`, `@Roles()` | Seguridad por defecto: toda ruta exige token salvo que se marque como pública. |
+
+### Contratos compatibles con el frontend
+
+- La API sigue el contrato del frontend (`src/services/properties/contracts.ts`): códigos en inglés para operación (`sale`, `rent`, `both`), tipo (`house`, `apartment`, `loft`, `penthouse`), comodidades (`balcony`, `pool`…) y orden (`relevance`, `newest`, `price_asc`, `price_desc`, `area_desc`). La BD guarda los valores en español; `modules/properties/contract-codes.ts` es el único punto de conversión.
+- **Tipos publicables:** solo casa, apartamento, loft y penthouse. `land`/`commercial` existen en el modelo pero la API no los acepta todavía.
+- `GET /properties` acepta `operation`, `city`, `area` (polígono), `bbox`, `type` (CSV), `minPrice`, `maxPrice`, `minBedrooms`, `minBathrooms`, `amenities` (CSV), `featured`, `sort`, `ids` (≤ 100), `page` y `pageSize` (≤ 100). Respuesta paginada: `{ items, total, page, pageSize, totalPages }`.
+- **Ids de propiedad:** los anuncios nuevos usan UUID; el catálogo de demostración conserva ids cortos (`n001`…). Las rutas con `:id` de propiedad (administración, anunciante y favoritos) aceptan ambos formatos mediante `ParsePropertyIdPipe` y rechazan cualquier otro con `400 invalid_property_id`. Los demás ids (usuarios, medios, notificaciones) siguen exigiendo UUID.
+- `GET /properties/map-points` devuelve marcadores ligeros (≤ 1000, coordenadas redondeadas) con los mismos filtros, para que el mapa no descargue fichas completas.
+- `GET /me/advertiser` devuelve la forma de `AdvertiserDemoState` (más `issues`, `requiredDocuments` y `documentFiles`).
+- Los planes tienen la forma de `EditablePricingPlan`; acepta los identificadores antiguos (`per_listing` → `private`).
+- Las notificaciones guardan `type` + `params`, nunca texto: la interfaz las traduce como hoy.
+- Todos los errores tienen la forma `{ "error": { "code", "message", "details" } }`. Para 401/403/404/429/5xx el `code` es genérico (`unauthorized`, `forbidden`, `not_found`, `rate_limited`, `server_error`) y el motivo concreto va en `details.reason` (p. ej. `EMAIL_TAKEN`, `PROPERTY_INCOMPLETE`, `PLAN_LIMIT_REACHED`); el frontend lo traduce en `Common.apiErrors`.
+
+## Autenticación (JWT)
+
+| Token | Dónde vive | Vida | Detalles |
+| --- | --- | --- | --- |
+| Access | Memoria del frontend → `Authorization: Bearer` | 15 min (`JWT_ACCESS_TTL`) | HS256, `iss`/`aud` verificados, contiene `sub`, `email`, `role`. |
+| Refresh | Cookie `nido_refresh` | 30 días | Valor aleatorio opaco, **solo su hash SHA-256 en BD**. `HttpOnly`, `SameSite=Strict`, `Secure` en producción y `Path=/api/v1/auth`. |
+
+- **Rotación:** cada `POST /auth/refresh` invalida el token usado y emite otro.
+- **Detección de robo:** reutilizar un refresh ya rotado revoca toda la sesión (familia).
+- **CSRF:** las rutas con cookie verifican `Origin` contra `CORS_ORIGINS`.
+- **Indicador de sesión:** junto al refresh se emite `nido_auth` (`HttpOnly`, `SameSite=Lax`, `Path=/`, valor = rol). **No es una credencial**: solo permite que `src/proxy.ts` redirija pronto a `/login` en `/dashboard` y `/admin`. La autorización real la hacen siempre los guards de la API. Con frontend y API en subdominios distintos, defina `COOKIE_DOMAIN`.
+- **Contraseñas:** Argon2id (parámetros OWASP); el login tarda lo mismo exista o no el correo.
+- **Fuerza bruta:** 10 intentos/min por IP en registro, login y cambio de contraseña (120/min global).
+- **Recuperación de contraseña:** enlace de un solo uso con 256 bits de entropía; en BD solo su hash SHA-256. Caduca en `PASSWORD_RESET_TTL_MINUTES` (30), solo vale el último pedido, máximo uno por minuto y cuenta (5 solicitudes/min por IP). La solicitud responde igual exista o no el correo y trabaja en segundo plano (sin diferencias de tiempo). Al restablecer se cierran todas las sesiones y se avisa por correo; cambiar la contraseña con sesión invalida los enlaces pendientes. El enlace es `PASSWORD_RESET_URL` con `{locale}` del usuario y el token en el fragmento (`#token=…`), que no llega a logs ni a `Referer`. Una tarea diaria purga los enlaces usados o caducados.
+- **Correo:** puerto `Mailer` con driver `log` (escribe el correo en consola en desarrollo; en producción no envía ni muestra nada y avisa al arrancar). Para producción falta un driver real (SMTP/SES…).
+- **Cambio de rol:** el rol va en el access token. Cuando un comprador inicia el onboarding pasa a `ADVERTISER` y la respuesta incluye `roleChanged: true`: el frontend debe llamar a `/auth/refresh`.
+
+### Integración en el frontend (resumen)
+
+```ts
+// 1) Login / registro: guarde accessToken en memoria (no en localStorage).
+const res = await fetch(`${API}/auth/login`, {
+  method: "POST",
+  credentials: "include",               // recibe la cookie de refresco
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ email, password }),
+});
+
+// 2) Peticiones autenticadas.
+fetch(`${API}/me/favorites`, { headers: { Authorization: `Bearer ${accessToken}` } });
+
+// 3) Ante un 401 (o al cargar la app): renovar y reintentar una vez.
+await fetch(`${API}/auth/refresh`, { method: "POST", credentials: "include" });
+```
+
+Tras el primer login, envíe `POST /me/favorites/sync` con los ids de `nido:favorites:v1` para conservar los favoritos guardados en el navegador.
+
+## Endpoints
+
+Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en producción).
+
+**Archivo Swagger / OpenAPI:** `pnpm openapi` genera `openapi/nido-api.json` sin arrancar el servidor ni conectar a la BD. Impórtelo en Postman, Insomnia o https://editor.swagger.io. Para probar rutas protegidas: llame a `POST /auth/login`, copie `accessToken` y úselo como Bearer. Para otro servidor: `OPENAPI_SERVER_URL=https://api.ejemplo.ch pnpm openapi`.
+
+**Públicos**
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| POST | `/auth/register` · `/auth/login` | Crea sesión (body con access token + cookie). |
+| POST | `/auth/refresh` · `/auth/logout` | Rota / revoca la sesión (cookie). |
+| POST | `/auth/password/forgot` | Pide un enlace de recuperación (`{ email }`). Siempre `202`, exista o no la cuenta. |
+| POST | `/auth/password/reset` | Restablece con `{ token, newPassword }` → `204`; `400 invalid_reset_token` si el enlace no vale. |
+| GET | `/plans` | Planes activos (landing y onboarding). |
+| GET | `/properties` | Catálogo con filtros, orden y paginación. |
+| GET | `/properties/facets` | Ciudades, barrios y comodidades del catálogo publicado. |
+| GET | `/properties/map-points` | Marcadores del mapa con los filtros del catálogo. |
+| GET | `/properties/amenities` | Comodidades presentes en el catálogo. |
+| GET | `/properties/:slug` · `/:slug/related` · `/:slug/tour` | Ficha, relacionadas y recorrido 360°. |
+| GET | `/health` | Estado de la API y la BD. |
+
+**Usuario autenticado**
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET | `/auth/me` · `/users/me` · PATCH `/users/me` | Perfil, región e idioma. |
+| POST | `/auth/password` | Cambia la contraseña y cierra todas las sesiones. |
+| GET · POST `sync` · PUT/DELETE `:propertyId` | `/me/favorites` | Favoritos. |
+| GET · PATCH | `/me/advertiser` | Onboarding del anunciante (convierte al usuario en anunciante). |
+| POST · GET `:kind/file` · DELETE `:kind` | `/me/advertiser/documents` | Documentos de verificación (privados). |
+| POST | `/me/advertiser/verification/submit` | Envía la verificación a revisión. |
+| PUT | `/me/advertiser/plan` | Selecciona plan (sin cobro). |
+| GET · `unread-count` · POST `read-all` · POST `clear-archived` · PATCH/DELETE `:id` | `/me/notifications` | Bandeja paginada (filtros `category`, `view=all|inbox|unread|archived`). |
+
+**Anunciante (`ADVERTISER`)**
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET · POST | `/advertiser/properties` | Listado paginado (filtros `status`, `q`, `sort`) y creación de borrador. |
+| GET | `/advertiser/properties/summary` | KPIs: anuncios por estado, favoritos recibidos, cupo del plan. |
+| GET · PUT/PATCH · DELETE | `/advertiser/properties/:id` | Ficha (forma `AdvertiserProperty` del contrato), guardado por pasos y borrado. |
+| POST | `/advertiser/properties/:id/duplicate` | Copia como borrador (incluye archivos). |
+| POST | `/advertiser/properties/:id/status` | Cambio de estado validado por la máquina de estados (la moderación es de administración). |
+| POST | `/advertiser/properties/:id/media` | Subida (`multipart`, campo `file`; `kind=image|video|document` en el cuerpo o la query). |
+| PUT `media/order` (`{kind, mediaIds}`) · GET `media/:mediaId/file` · DELETE `media/:mediaId` | `/advertiser/properties/:id/…` | Orden, descarga y borrado de medios. |
+| GET · PUT · DELETE | `/advertiser/properties/:id/tour` | Recorrido 360° (valida el grafo de escenas). |
+
+**Administración (`ADMIN`)**
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET | `/admin/stats` | Resumen del panel. |
+| GET · GET `:id` · POST `:id/review` · PATCH `:id/highlight` | `/admin/properties` | Moderación (`approve`, `reject`, `request_changes`) y destacados. |
+| GET · GET `:userId` · GET `:userId/documents/:kind/file` · POST `:userId/review` | `/admin/advertisers` | Verificación (`approve`, `reject`, `request_changes`, `suspend`). |
+| GET · PATCH `:id` · POST `reset` | `/admin/plans` | Edición del catálogo de planes. |
+
+## Seguridad (OWASP API Security Top 10 · 2023)
+
+| Riesgo | Medidas |
+| --- | --- |
+| **API1 · Autorización a nivel de objeto (BOLA/IDOR)** | Anuncios, archivos, documentos, favoritos y notificaciones se buscan siempre filtrando por el dueño del token; un recurso ajeno responde `404` (no revela que existe). Los ids de ruta se validan (`ParseUUIDPipe`, `ParsePropertyIdPipe`). |
+| **API2 · Autenticación** | Argon2id; access token JWT HS256 de 15 min con `iss`/`aud`/algoritmo fijados; refresh opaco rotado con detección de reutilización. **Cada petición contrasta el token con la BD**: si la cuenta cambió o restableció la contraseña (`tokenVersion`) o ya no existe, responde `401 session_revoked`; el rol se lee de la BD. **Bloqueo por cuenta**: 5 fallos seguidos → 15 min bloqueada, con la misma respuesta que una contraseña incorrecta (no revela qué cuentas existen); restablecer la contraseña la desbloquea. |
+| **API3 · Propiedades de objeto** | `ValidationPipe` con `whitelist` + `forbidNonWhitelisted` (sin asignación masiva); las respuestas pasan por mappers que nunca incluyen hashes, direcciones privadas ni datos internos. |
+| **API4 · Consumo de recursos** | Límite global 120 peticiones/min por IP; 10/min en login, registro y cambio de contraseña; 5/min en recuperación. Cuerpo JSON ≤ 100 KB (`413 payload_too_large`); subidas con tamaño y tipo real comprobados; paginación ≤ 100; mapa ≤ 1000 puntos. |
+| **API5 · Autorización por función** | Guards globales JWT → Roles; las rutas de administración exigen `ADMIN` a nivel de controlador. Los `403` quedan registrados. |
+| **API6 · Flujos sensibles** | Registro y recuperación limitados; la recuperación responde igual exista o no la cuenta y emite como máximo un enlace por minuto y cuenta. |
+| **API8 · Configuración** | Helmet (HSTS, `nosniff`, `frame-ancestors`, `no-referrer`…), sin `X-Powered-By`, CORS con lista blanca y credenciales, Swagger desactivado en producción, errores sin detalles internos (también los de JSON mal formado). Respuestas autenticadas con `Cache-Control: no-store`. **En producción la API no arranca** con orígenes `http://` o `*`, un `JWT_ACCESS_SECRET` de ejemplo o URLs sin https. |
+| **API9 · Inventario** | API versionada (`/api/v1`) y documentada en `openapi/nido-api.json` (`pnpm openapi`). |
+| **API7 / API10** | La API no descarga URLs indicadas por el usuario ni consume APIs de terceros. |
+
+**Contraseñas (ASVS 2.1 / NIST 800-63B):** 8–128 caracteres, sin reglas de composición, pero se rechazan las más filtradas, las triviales (`aaaaaaaa`, `12345678`) y las que contienen el correo o el nombre del usuario (`400 weak_password`, motivos en `details.reasons`).
+
+**Registro de seguridad (A09):** el logger `Security` escribe una línea JSON por evento (`login_failed`, `account_locked`, `login_while_locked`, `refresh_token_reuse`, `session_revoked_token`, `password_changed`, `password_reset_*`, `access_forbidden`) con usuario, IP y ruta. Nunca incluye contraseñas ni tokens; el correo va enmascarado (`m***@dominio`) y los valores se limpian para evitar inyección en logs.
+
+**Dependencias (`pnpm audit --prod`, 18-12-2026): sin vulnerabilidades conocidas.** Prisma 7.10.1 eliminó el aviso de `deepmerge-ts`; el de `effect` (fijado a 3.20.0 por `@prisma/config`) se corrige con el override `@prisma/config>effect: ^3.22.1` de `pnpm-workspace.yaml` (misma versión mayor). Revise si sigue haciendo falta al actualizar Prisma. Quedan 6 avisos moderados solo en herramientas de desarrollo (`glob`/`minimatch` de Jest y Nest CLI).
+
+**Pendiente para producción:** proveedor de correo real; secretos en un gestor (no en `.env`); HTTPS en el proxy; centralizar los logs `Security` y alertar sobre `refresh_token_reuse` y `account_locked`.
+
+## Pruebas e2e
+
+Arrancan la API completa en memoria (mismos guards, filtros, pipes, cabeceras y límites que en producción, vía `configureApp`) y la recorren con peticiones HTTP reales (`supertest`) contra PostgreSQL.
+
+```bash
+pnpm exec prisma dev --name nido-e2e --detach   # base SOLO para pruebas (otra instancia, otro puerto)
+cp .env.e2e.example .env.e2e                    # E2E_DATABASE_URL con la URL anterior + &connection_limit=1
+pnpm test:e2e                                    # aplica las migraciones, vacía las tablas y ejecuta (~20 s)
+```
+
+**Las pruebas VACÍAN todas las tablas de `E2E_DATABASE_URL`.** Por eso `test/e2e/setup/e2e-database.ts` se niega a ejecutarse si la URL falta, si apunta a la misma base que `DATABASE_URL` (aunque cambien usuario o parámetros) o si no es local (salvo `E2E_ALLOW_REMOTE_DB=true`, pensado para una base desechable de CI). Nunca use la base de producción.
+
+| Archivo | Cubre |
+| --- | --- |
+| `auth.e2e-spec.ts` | Registro, cookies seguras, credenciales, rotación y reutilización del refresh token, CSRF, logout, cambio y recuperación de contraseña. |
+| `publishing-flow.e2e-spec.ts` | Anunciante → verificación (admin) → plan → anuncio → imagen → moderación → catálogo y ficha; pausar/vender; cupo del plan; rechazo y corrección; favoritos. |
+| `security.e2e-spec.ts` | OWASP: objetos ajenos (404), documentos privados, bloqueo de cuenta, JWT manipulados, 429, asignación masiva, 413/400, firma de archivos, rutas de admin, cabeceras y CORS. |
+| `database-guard.e2e-spec.ts` | La protección anterior (no se conecta a ninguna base). |
+
+Cada archivo usa su propia instancia de la API, un buzón en memoria (`MemoryMailer`, para leer los enlaces de recuperación), un almacenamiento temporal que se borra al terminar y un límite de peticiones que se reinicia entre pruebas. Los administradores se crean directamente en la base con contraseñas aleatorias.
+
+## Reglas de negocio
+
+**Ciclo de vida del anuncio**
+
+| Desde | Hacia | Quién |
+| --- | --- | --- |
+| draft | in_review | Anunciante (anuncio completo, verificación aprobada, plan activo y cupo disponible) |
+| in_review | published · rejected | Administrador |
+| in_review | draft | Administrador (pide cambios) o anunciante (retira) |
+| published | paused | Anunciante o administrador |
+| published | sold / rented | Anunciante (según la operación) |
+| paused | published · draft | Anunciante |
+| rejected · expired | draft | Anunciante |
+| published · paused | expired | Sistema (tarea diaria, 03:00 Europe/Zurich) |
+
+- Solo se editan anuncios en `draft`, `rejected` o `expired`; para editar uno publicado: pausar → borrador → editar → reenviar.
+- El cupo del plan cuenta los anuncios en `in_review`, `published` y `paused`.
+- Los planes de pago único (`private`, 60 días) fijan `expiresAt` al aprobar; 7 días antes se notifica `property_expiring`.
+- Para enviar a revisión se aplican las mismas reglas que el asistente del frontend, **más al menos 1 imagen**.
+- Al suspender una cuenta, sus anuncios publicados pasan a pausados.
+
+**Archivos**
+
+- Imágenes (JPEG, PNG, WebP, AVIF ≤ 10 MB) y vídeos (MP4, WebM, MOV ≤ 100 MB) son públicos en `/media/...`.
+- Documentos del anuncio (PDF ≤ 20 MB) y de verificación (PDF/JPEG/PNG ≤ 15 MB) son **privados**: solo se descargan con su endpoint autenticado.
+- Se comprueba la firma real del archivo (no solo el tipo declarado) y los nombres en disco se generan en el servidor.
+
+**Privacidad**
+
+- La vista pública no incluye la dirección y redondea las coordenadas (~100 m), igual que el mapa aproximado de la ficha.
+
+## Pendiente / siguientes pasos
+
+1. **Frontend integrado** (`nido-marketplace/src/services`): renovación automática del token, catálogo/mapa/ficha/favoritos/panel/verificación/notificaciones/planes contra la API y rutas protegidas en `src/proxy.ts`. Queda: textos de «demostración» del panel y recuperación de contraseña.
+2. **Búsqueda geoespacial con PostGIS**: el filtro por polígono hoy prefiltra por caja en SQL y comprueba el polígono en memoria (hasta 5000 candidatos).
+3. **Almacenamiento en la nube**: implementar `StorageProvider` para S3/R2 y URLs firmadas; las subidas grandes (vídeo) usan memoria hoy.
+4. **Pagos y suscripciones reales** (pedidos, pagos y suscripciones del panel admin siguen sin backend).
+5. Driver de correo real para producción (la recuperación de contraseña ya existe; hoy el correo se escribe en el log) y verificación del correo al registrarse.
+6. Contactos/consultas (`inquiry_received`) y reseñas propias de Nido.
+7. Ejecutar `pnpm test:e2e` en CI con un PostgreSQL de servicio desechable (`E2E_ALLOW_REMOTE_DB=true` si no es `localhost`).
+# nidoback
