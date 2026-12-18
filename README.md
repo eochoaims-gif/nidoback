@@ -50,6 +50,7 @@ pnpm start:dev                # http://localhost:4000/api/v1  ·  Swagger: /api/
 | `pnpm prisma:generate` | Regenera el cliente en `src/generated/prisma`. |
 | `pnpm openapi` | Genera `openapi/nido-api.json` (Swagger). |
 | `pnpm db:seed` | Seed idempotente. |
+| `pnpm storage:check` | Comprueba el almacenamiento configurado: sube, lee y borra archivos de prueba (ver «Almacenamiento de archivos»). |
 | `pnpm admin:create` | Crea o promueve un administrador (ver «Administradores»). |
 
 El seed crea el administrador con `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` (mín. 12 caracteres) y el anunciante de demostración `demo-anunciante@nido.example`, que solo admite inicio de sesión si define `SEED_DEMO_PASSWORD`.
@@ -259,6 +260,31 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 
 **Pendiente para producción:** proveedor de correo real; secretos en un gestor (no en `.env`); HTTPS en el proxy; centralizar los logs `Security` y alertar sobre `refresh_token_reuse` y `account_locked`.
 
+## Almacenamiento de archivos
+
+Las subidas pasan siempre por la API, que valida el tipo real del archivo (firma), el tamaño y el límite por anuncio. El destino se elige con `STORAGE_DRIVER` (patrón Strategy, `src/modules/storage`), sin tocar la lógica de negocio:
+
+| `STORAGE_DRIVER` | Fotos y vídeos (públicos) | Documentos de verificación (privados) |
+| --- | --- | --- |
+| `local` (por defecto) | Disco (`STORAGE_LOCAL_DIR/public`), servidos en `/media` | Disco (`STORAGE_LOCAL_DIR/private`), nunca servidos directamente |
+| `cloudinary` | CDN de Cloudinary (tipo `upload`); imágenes con `f_auto,q_auto` (WebP/AVIF y calidad automática) | Cloudinary tipo `authenticated`: solo el servidor los lee (enlace de descarga privada firmado, 1 h) y los entrega tras comprobar permisos |
+
+Configurar Cloudinary (en `.env`, nunca en el repositorio):
+
+```bash
+STORAGE_DRIVER=cloudinary
+CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name>   # Cloudinary → Settings → API Keys
+CLOUDINARY_FOLDER=nido-dev                                          # una carpeta por entorno: nido-dev, nido-prod…
+pnpm storage:check                                                  # sube, lee y borra archivos de prueba
+```
+
+- La API no arranca si falta alguna credencial o si `CLOUDINARY_URL` conserva los marcadores `<…>`.
+- Use una clave de API con los permisos mínimos (subir y borrar) y otra carpeta por entorno.
+- Al borrar un archivo se elimina en Cloudinary y se invalida la CDN; la URL antigua puede seguir respondiendo unos minutos desde la caché.
+- Cambiar de `local` a `cloudinary` no migra los archivos ya subidos: los registros existentes siguen apuntando a su clave. Con la base compartida actual no hay archivos subidos que migrar (las fotos de demostración son URLs externas).
+- Documentos de identidad: son datos personales sensibles. Antes de producción, revise la región de datos de su plan de Cloudinary o use un almacenamiento en Suiza/UE para los privados.
+- El frontend debe permitir imágenes de `res.cloudinary.com` si usa `next/image` (`images.remotePatterns`).
+
 ## Pruebas e2e
 
 Arrancan la API completa en memoria (mismos guards, filtros, pipes, cabeceras y límites que en producción, vía `configureApp`) y la recorren con peticiones HTTP reales (`supertest`) contra PostgreSQL.
@@ -315,7 +341,7 @@ Cada archivo usa su propia instancia de la API, un buzón en memoria (`MemoryMai
 
 1. **Frontend integrado** (`nido-marketplace/src/services`): renovación automática del token, catálogo/mapa/ficha/favoritos/panel/verificación/notificaciones/planes contra la API y rutas protegidas en `src/proxy.ts`. Queda: textos de «demostración» del panel y recuperación de contraseña.
 2. **Búsqueda geoespacial con PostGIS**: el filtro por polígono hoy prefiltra por caja en SQL y comprueba el polígono en memoria (hasta 5000 candidatos).
-3. **Almacenamiento en la nube**: implementar `StorageProvider` para S3/R2 y URLs firmadas; las subidas grandes (vídeo) usan memoria hoy.
+3. **Almacenamiento**: Cloudinary ya disponible (`STORAGE_DRIVER=cloudinary`). Queda: subida directa desde el navegador con firma (hoy las subidas grandes, como el vídeo, pasan por la memoria de la API) y, si se requiere, documentos privados en un almacenamiento en Suiza/UE.
 4. **Pagos y suscripciones reales** (pedidos, pagos y suscripciones del panel admin siguen sin backend).
 5. Driver de correo real para producción (la recuperación de contraseña ya existe; hoy el correo se escribe en el log) y verificación del correo al registrarse.
 6. Contactos/consultas (`inquiry_received`) y reseñas propias de Nido.

@@ -42,8 +42,30 @@ export class EnvironmentVariables {
   @IsString()
   COOKIE_DOMAIN?: string;
 
-  @IsIn(['local'])
-  STORAGE_DRIVER: 'local' = 'local';
+  @IsIn(['local', 'cloudinary'])
+  STORAGE_DRIVER: 'local' | 'cloudinary' = 'local';
+
+  /** Solo con STORAGE_DRIVER=cloudinary. Formato de Cloudinary: cloudinary://<api_key>:<api_secret>@<cloud_name>. */
+  @IsOptional()
+  @IsString()
+  CLOUDINARY_URL?: string;
+
+  /** Alternativa a CLOUDINARY_URL, por separado (Cloudinary → Settings → API Keys). */
+  @IsOptional()
+  @IsString()
+  CLOUDINARY_CLOUD_NAME?: string;
+
+  @IsOptional()
+  @IsString()
+  CLOUDINARY_API_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  CLOUDINARY_API_SECRET?: string;
+
+  /** Carpeta raíz en Cloudinary, para separar entornos (nido-dev, nido-prod…). */
+  @IsString()
+  CLOUDINARY_FOLDER: string = 'nido';
 
   @IsString()
   STORAGE_LOCAL_DIR: string = './storage';
@@ -80,6 +102,10 @@ export function validateEnv(config: Record<string, unknown>): EnvironmentVariabl
     const details = errors.flatMap((error) => Object.values(error.constraints ?? {})).join('\n - ');
     throw new Error(`Configuración de entorno no válida:\n - ${details}`);
   }
+  const storage = storageIssues(validated);
+  if (storage.length > 0) {
+    throw new Error(`Configuración de almacenamiento incompleta:\n - ${storage.join('\n - ')}`);
+  }
   const insecure = productionIssues(validated);
   if (insecure.length > 0) {
     throw new Error(`Configuración insegura para producción:\n - ${insecure.join('\n - ')}`);
@@ -106,4 +132,33 @@ export function productionIssues(env: EnvironmentVariables): string[] {
 
 export function parseOrigins(value: string): string[] {
   return value.split(',').map((origin) => origin.trim()).filter(Boolean);
+}
+
+/** Con Cloudinary hacen falta las tres credenciales (no se arranca a medias y falla en la primera subida). */
+export function storageIssues(env: EnvironmentVariables): string[] {
+  if (env.STORAGE_DRIVER !== 'cloudinary') return [];
+  if (env.CLOUDINARY_URL?.trim()) {
+    return cloudinaryCredentials(env) ? [] : ['CLOUDINARY_URL no es válida (cloudinary://<api_key>:<api_secret>@<cloud_name>).'];
+  }
+  return (['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'] as const)
+    .filter((name) => !env[name]?.trim())
+    .map((name) => `${name} es obligatoria con STORAGE_DRIVER=cloudinary (o defina CLOUDINARY_URL).`);
+}
+
+/** Credenciales de Cloudinary desde CLOUDINARY_URL o desde las tres variables. `null` si faltan o tienen marcadores <…>. */
+export function cloudinaryCredentials(
+  env: Pick<EnvironmentVariables, 'CLOUDINARY_URL' | 'CLOUDINARY_CLOUD_NAME' | 'CLOUDINARY_API_KEY' | 'CLOUDINARY_API_SECRET'>,
+): { cloudName: string; apiKey: string; apiSecret: string } | null {
+  let credentials = { cloudName: env.CLOUDINARY_CLOUD_NAME ?? '', apiKey: env.CLOUDINARY_API_KEY ?? '', apiSecret: env.CLOUDINARY_API_SECRET ?? '' };
+  if (env.CLOUDINARY_URL?.trim()) {
+    try {
+      const url = new URL(env.CLOUDINARY_URL.trim());
+      if (url.protocol !== 'cloudinary:') return null;
+      credentials = { cloudName: url.hostname, apiKey: decodeURIComponent(url.username), apiSecret: decodeURIComponent(url.password) };
+    } catch {
+      return null;
+    }
+  }
+  const values = Object.values(credentials).map((value) => value.trim());
+  return values.every((value) => value && !/[<>]/.test(value)) ? credentials : null;
 }

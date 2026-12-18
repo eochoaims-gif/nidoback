@@ -3,7 +3,7 @@ dist/
 dist-openapi/
 # Cliente de Prisma 7 (se genera con `pnpm prisma:generate`, también tras `pnpm install`)
 src/generated/
-storage/
+/storage/
 .env
 .env.e2e
 coverage/

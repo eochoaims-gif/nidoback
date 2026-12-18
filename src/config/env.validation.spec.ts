@@ -31,3 +31,24 @@ describe('validateEnv (producción)', () => {
     ).not.toThrow();
   });
 });
+
+describe('almacenamiento en Cloudinary', () => {
+  const { cloudinaryCredentials, storageIssues } = jest.requireActual('./env.validation') as typeof import('./env.validation');
+  const env = (extra: Record<string, string>) => ({ STORAGE_DRIVER: 'cloudinary', ...extra }) as never;
+
+  it('acepta CLOUDINARY_URL completa o las tres variables', () => {
+    expect(storageIssues(env({ CLOUDINARY_URL: 'cloudinary://123:abc@nube' }))).toEqual([]);
+    expect(cloudinaryCredentials(env({ CLOUDINARY_URL: 'cloudinary://123:abc@nube' }))).toEqual({ cloudName: 'nube', apiKey: '123', apiSecret: 'abc' });
+    expect(storageIssues(env({ CLOUDINARY_CLOUD_NAME: 'nube', CLOUDINARY_API_KEY: '123', CLOUDINARY_API_SECRET: 'abc' }))).toEqual([]);
+  });
+
+  it('rechaza la plantilla sin rellenar, otro protocolo o credenciales incompletas', () => {
+    expect(storageIssues(env({ CLOUDINARY_URL: 'cloudinary://123:<your_api_secret>@nube' }))).toHaveLength(1);
+    expect(storageIssues(env({ CLOUDINARY_URL: 'https://123:abc@nube' }))).toHaveLength(1);
+    expect(storageIssues(env({ CLOUDINARY_CLOUD_NAME: 'nube', CLOUDINARY_API_KEY: '123' }))).toEqual([expect.stringContaining('CLOUDINARY_API_SECRET')]);
+  });
+
+  it('no exige nada con el disco local', () => {
+    expect(storageIssues({ STORAGE_DRIVER: 'local' } as never)).toEqual([]);
+  });
+});
