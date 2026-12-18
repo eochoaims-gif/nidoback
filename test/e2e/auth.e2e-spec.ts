@@ -60,6 +60,30 @@ describe('Autenticación y sesiones (e2e)', () => {
     });
   });
 
+  describe('idioma de la cuenta', () => {
+    it('acepta fr al registrarse y envía los correos en francés', async () => {
+      const email = 'claire.dubois@e2e.nido.test';
+      const res = await client(t).post('/auth/register').send({ name: 'Claire Dubois', email, password: strongPassword(), intent: 'buscar', language: 'fr' });
+      expect(res.status).toBe(201);
+      expect(res.body.user.language).toBe('fr');
+
+      await client(t).post('/auth/password/forgot').send({ email });
+      const [mail] = await t.mailer.waitFor(email);
+      expect(mail.subject).toBe('Réinitialisez votre mot de passe Nido');
+      expect(mail.text).toContain('/fr/restablecer-contrasena#token=');
+    });
+
+    it('permite cambiar entre los cuatro idiomas y rechaza otros', async () => {
+      const session = await register(t);
+      for (const language of ['fr', 'de-CH', 'en', 'es']) {
+        const res = await client(t).patch('/users/me').set(bearer(session.accessToken)).send({ language });
+        expect(res.status).toBe(200);
+        expect(res.body.language).toBe(language);
+      }
+      expect((await client(t).patch('/users/me').set(bearer(session.accessToken)).send({ language: 'it' })).status).toBe(400);
+    });
+  });
+
   describe('refresh token', () => {
     it('rota el token y, si se reutiliza uno antiguo, revoca toda la familia', async () => {
       const session = await register(t);

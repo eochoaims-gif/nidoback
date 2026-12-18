@@ -2733,7 +2733,8 @@
             "enum": [
               "es",
               "en",
-              "de-CH"
+              "de-CH",
+              "fr"
             ],
             "type": "string",
             "default": "es"
@@ -2782,7 +2783,8 @@
             "enum": [
               "es",
               "en",
-              "de-CH"
+              "de-CH",
+              "fr"
             ]
           },
           "createdAt": {
@@ -2913,7 +2915,8 @@
             "enum": [
               "es",
               "en",
-              "de-CH"
+              "de-CH",
+              "fr"
             ],
             "type": "string"
           }

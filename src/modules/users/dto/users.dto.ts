@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { Trim } from '../../../common/utils/transformers';
-import type { ApiLocale } from '../user.mapper';
+import { API_LOCALES, type ApiLocale } from '../user.mapper';
 
 export class UpdateMeDto {
   @ApiPropertyOptional()
@@ -19,9 +19,9 @@ export class UpdateMeDto {
   @MaxLength(80)
   region?: string;
 
-  @ApiPropertyOptional({ enum: ['es', 'en', 'de-CH'] })
+  @ApiPropertyOptional({ enum: API_LOCALES })
   @IsOptional()
-  @IsIn(['es', 'en', 'de-CH'])
+  @IsIn(API_LOCALES)
   language?: ApiLocale;
 }
 

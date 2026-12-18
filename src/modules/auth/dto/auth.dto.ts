@@ -3,7 +3,7 @@ import { Transform } from 'class-transformer';
 import { IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { RegisterIntent } from '../../../generated/prisma/client';
 import { Trim } from '../../../common/utils/transformers';
-import { UserDto, type ApiLocale } from '../../users/user.mapper';
+import { API_LOCALES, UserDto, type ApiLocale } from '../../users/user.mapper';
 
 const lowerTrim = () => Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toLowerCase() : value));
 
@@ -47,9 +47,9 @@ export class RegisterDto {
   @MaxLength(80)
   region?: string;
 
-  @ApiPropertyOptional({ enum: ['es', 'en', 'de-CH'], default: 'es' })
+  @ApiPropertyOptional({ enum: API_LOCALES, default: 'es' })
   @IsOptional()
-  @IsIn(['es', 'en', 'de-CH'])
+  @IsIn(API_LOCALES)
   language?: ApiLocale;
 }
 

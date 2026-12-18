@@ -33,6 +33,7 @@ enum Locale {
   es
   en
   de_CH @map("de-CH")
+  fr
 }
 
 model User {

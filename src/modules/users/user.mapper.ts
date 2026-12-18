@@ -1,7 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Locale, RegisterIntent, Role, type User } from '../../generated/prisma/client';
 
-export type ApiLocale = 'es' | 'en' | 'de-CH';
+/** Idiomas de la cuenta, con los códigos del frontend (next-intl). Única lista: la usan DTOs, Swagger y correos. */
+export const API_LOCALES = ['es', 'en', 'de-CH', 'fr'] as const;
+export type ApiLocale = (typeof API_LOCALES)[number];
 
 export function toApiLocale(locale: Locale): ApiLocale {
   return locale === Locale.de_CH ? 'de-CH' : locale;
@@ -18,7 +20,7 @@ export class UserDto {
   @ApiProperty({ enum: Role }) role!: Role;
   @ApiProperty({ enum: RegisterIntent }) intent!: RegisterIntent;
   @ApiProperty() region!: string;
-  @ApiProperty({ enum: ['es', 'en', 'de-CH'] }) language!: ApiLocale;
+  @ApiProperty({ enum: API_LOCALES }) language!: ApiLocale;
   @ApiProperty() createdAt!: string;
 }
 

@@ -60,7 +60,7 @@ export class EnvironmentVariables {
 
   /**
    * Página del frontend que restablece la contraseña. `{locale}` se sustituye por el idioma
-   * del usuario (es, en, de-CH). El token se añade como fragmento (`#token=…`) para que no
+   * del usuario (es, en, de-CH, fr). El token se añade como fragmento (`#token=…`) para que no
    * llegue a los logs del servidor ni a la cabecera Referer.
    */
   @IsString()
