@@ -1,0 +1,174 @@
+import request from 'supertest';
+import { bearer, client, errorCode, errorReason, PNG_1PX, register, type Session } from './support/api';
+import { adminSession, completeListing, expectStatus, listingInReview, publishedListing, verifiedAdvertiser } from './support/flows';
+import { createAdmin, createTestApp, resetDatabase, type TestApp } from './support/test-app';
+
+describe('Del registro del anunciante al catálogo público (e2e)', () => {
+  let t: TestApp;
+  let admin: Session;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    await resetDatabase(t.prisma);
+    admin = await adminSession(t, await createAdmin(t.prisma));
+  });
+  afterAll(() => t.close());
+  beforeEach(() => t.throttler.reset());
+
+  it('recorre el flujo completo: verificación → plan → anuncio → moderación → catálogo', async () => {
+    const api = client(t);
+    const advertiser = await register(t, { name: 'Jonas Keller', intent: 'publicar', profile: 'particular' });
+    const auth = bearer(advertiser.accessToken);
+
+    // 1. Un anuncio completo no puede enviarse a revisión sin verificación.
+    const draft = await expectStatus(api.post('/advertiser/properties').set(auth).send(completeListing()), 201);
+    expect(draft.body.status).toBe('draft');
+    const id = draft.body.id as string;
+
+    const withoutImage = await api.post(`/advertiser/properties/${id}/status`).set(auth).send({ status: 'in_review' });
+    expect(withoutImage.status).toBe(422);
+    expect(errorCode(withoutImage)).toBe('property_incomplete');
+    expect(withoutImage.body.error.details.issues).toEqual(['images']);
+
+    await expectStatus(api.post(`/advertiser/properties/${id}/media`).set(auth).field('kind', 'image').attach('file', PNG_1PX, { filename: 'fachada.png', contentType: 'image/png' }), 201);
+    const unverified = await api.post(`/advertiser/properties/${id}/status`).set(auth).send({ status: 'in_review' });
+    expect(unverified.status).toBe(403);
+    expect(errorReason(unverified)).toBe('verification_required');
+
+    // 2. Verificación: el anunciante la solicita y un administrador la aprueba.
+    const incomplete = await api.post('/me/advertiser/verification/submit').set(auth);
+    expect(incomplete.status).toBe(422);
+
+    await expectStatus(
+      api.patch('/me/advertiser').set(auth).send({
+        kind: 'owner',
+        fields: { legalName: 'Jonas Keller', contactEmail: 'jonas@e2e.nido.test', phone: '+41 44 000 00 00', canton: 'ZH' },
+        acceptedDeclaration: true,
+      }),
+      200,
+    );
+    await expectStatus(api.post('/me/advertiser/documents?kind=identity').set(auth).attach('file', Buffer.from('%PDF-1.4\n%%EOF\n'), { filename: 'id.pdf', contentType: 'application/pdf' }), 201);
+    const submitted = await expectStatus(api.post('/me/advertiser/verification/submit').set(auth), [200, 201]);
+    expect(submitted.body.verification.status).toBe('in_review');
+
+    const pending = await expectStatus(api.get('/admin/advertisers?status=in_review').set(bearer(admin.accessToken)), 200);
+    expect(pending.body.items.map((item: { userId: string }) => item.userId)).toContain(advertiser.userId);
+
+    const approved = await expectStatus(api.post(`/admin/advertisers/${advertiser.userId}/review`).set(bearer(admin.accessToken)).send({ decision: 'approve' }), [200, 201]);
+    expect(approved.body.verification.status).toBe('approved');
+
+    // 3. Sin plan todavía no puede publicar; con plan, sí.
+    const noPlan = await api.post(`/advertiser/properties/${id}/status`).set(auth).send({ status: 'in_review' });
+    expect(noPlan.status).toBe(422);
+    expect(errorCode(noPlan)).toBe('plan_required');
+
+    await expectStatus(api.put('/me/advertiser/plan').set(auth).send({ planId: 'private' }), 200);
+    const inReview = await expectStatus(api.post(`/advertiser/properties/${id}/status`).set(auth).send({ status: 'in_review' }), 200);
+    expect(inReview.body.status).toBe('in_review');
+
+    // 4. Mientras está en revisión no es público ni editable.
+    const catalogBefore = await expectStatus(api.get('/properties'), 200);
+    expect(catalogBefore.body.items.map((item: { id: string }) => item.id)).not.toContain(id);
+    expect((await api.put(`/advertiser/properties/${id}`).set(auth).send(completeListing({ title: 'Cambio' }))).status).toBe(409);
+
+    // 5. Moderación: pedir cambios exige una nota; aprobar lo publica.
+    expect((await api.post(`/admin/properties/${id}/review`).set(bearer(admin.accessToken)).send({ decision: 'request_changes' })).status).toBe(400);
+    const published = await expectStatus(api.post(`/admin/properties/${id}/review`).set(bearer(admin.accessToken)).send({ decision: 'approve' }), [200, 201]);
+    expect(published.body.status).toBe('published');
+
+    // 6. Catálogo público: aparece con los filtros del frontend y la ficha se sirve por slug.
+    const catalog = await expectStatus(api.get('/properties?operation=sale&type=house&city=Zúrich&minPrice=1000000'), 200);
+    const listed = catalog.body.items.find((item: { id: string }) => item.id === id);
+    expect(listed).toBeDefined();
+    expect(catalog.body.total).toBe(1);
+    expect((await api.get('/properties?operation=rent')).body.items).toHaveLength(0);
+
+    const detail = await expectStatus(api.get(`/properties/${listed.slug}`), 200);
+    expect(detail.body.title).toBe('Casa luminosa con jardín en Küsnacht');
+    expect(JSON.stringify(detail.body)).not.toMatch(/ownerId|passwordHash|moderationNote/);
+    expect(detail.headers['cache-control'] ?? '').not.toMatch(/no-store/);
+
+    // La imagen se sirve como archivo estático con nosniff.
+    const imageUrl = new URL(JSON.stringify(detail.body).match(/"(https?:\/\/[^"]+\/media\/[^"]+)"/)![1]);
+    const image = await request(t.http).get(imageUrl.pathname);
+    expect(image.status).toBe(200);
+    expect(image.headers['x-content-type-options']).toBe('nosniff');
+
+    // 7. El anunciante recibe notificaciones de la moderación.
+    const notifications = await expectStatus(api.get('/me/notifications').set(auth), 200);
+    expect(JSON.stringify(notifications.body)).toMatch(/approved|published|aprob/i);
+  });
+
+  it('pausar, reactivar y vender cambian la visibilidad en el catálogo', async () => {
+    const api = client(t);
+    const advertiser = await verifiedAdvertiser(t, admin);
+    const auth = bearer(advertiser.accessToken);
+    const { id, slug } = await publishedListing(t, advertiser, admin, { title: 'Ático con terraza en Lugano', propertyType: 'penthouse', salePrice: 2_400_000 });
+    const visible = async () => (await api.get('/properties?type=penthouse')).body.items.some((item: { id: string }) => item.id === id);
+
+    expect(await visible()).toBe(true);
+    await expectStatus(api.post(`/advertiser/properties/${id}/status`).set(auth).send({ status: 'paused' }), 200);
+    expect(await visible()).toBe(false);
+    expect((await api.get(`/properties/${slug}`)).status).toBe(404);
+
+    await expectStatus(api.post(`/advertiser/properties/${id}/status`).set(auth).send({ status: 'published' }), 200);
+    expect(await visible()).toBe(true);
+
+    // Una venta no puede marcarse como alquilada.
+    const rented = await api.post(`/advertiser/properties/${id}/status`).set(auth).send({ status: 'rented' });
+    expect(rented.status).toBe(409);
+    expect(errorCode(rented)).toBe('invalid_status_transition');
+
+    await expectStatus(api.post(`/advertiser/properties/${id}/status`).set(auth).send({ status: 'sold' }), 200);
+    expect(await visible()).toBe(false);
+  });
+
+  it('respeta el cupo del plan: el plan particular admite un anuncio activo', async () => {
+    const api = client(t);
+    const advertiser = await verifiedAdvertiser(t, admin, 'private');
+    const auth = bearer(advertiser.accessToken);
+    const first = await listingInReview(t, advertiser);
+
+    const second = await expectStatus(api.post('/advertiser/properties').set(auth).send(completeListing({ title: 'Segundo anuncio' })), 201);
+    await expectStatus(api.post(`/advertiser/properties/${second.body.id}/media`).set(auth).field('kind', 'image').attach('file', PNG_1PX, { filename: 'a.png', contentType: 'image/png' }), 201);
+    const overQuota = await api.post(`/advertiser/properties/${second.body.id}/status`).set(auth).send({ status: 'in_review' });
+    expect(overQuota.status).toBe(422);
+    expect(errorCode(overQuota)).toBe('plan_limit_reached');
+
+    // Al retirar el primero de revisión se libera el cupo.
+    await expectStatus(api.post(`/advertiser/properties/${first}/status`).set(auth).send({ status: 'draft' }), 200);
+    await expectStatus(api.post(`/advertiser/properties/${second.body.id}/status`).set(auth).send({ status: 'in_review' }), 200);
+  });
+
+  it('un anuncio rechazado vuelve al anunciante con la nota y puede corregirse', async () => {
+    const api = client(t);
+    const advertiser = await verifiedAdvertiser(t, admin, 'starter');
+    const auth = bearer(advertiser.accessToken);
+    const id = await listingInReview(t, advertiser);
+
+    const rejected = await expectStatus(api.post(`/admin/properties/${id}/review`).set(bearer(admin.accessToken)).send({ decision: 'reject', note: 'Las fotos no corresponden al inmueble.' }), [200, 201]);
+    expect(rejected.body.status).toBe('rejected');
+
+    const own = await expectStatus(api.get(`/advertiser/properties/${id}`).set(auth), 200);
+    expect(own.body.rejectionReason).toBe('Las fotos no corresponden al inmueble.');
+    await expectStatus(api.put(`/advertiser/properties/${id}`).set(auth).send(completeListing({ title: 'Casa corregida' })), 200);
+    await expectStatus(api.post(`/advertiser/properties/${id}/status`).set(auth).send({ status: 'draft' }), 200);
+    await expectStatus(api.post(`/advertiser/properties/${id}/status`).set(auth).send({ status: 'in_review' }), 200);
+  });
+
+  it('favoritos: solo de anuncios publicados', async () => {
+    const api = client(t);
+    const advertiser = await verifiedAdvertiser(t, admin, 'starter');
+    const { id } = await publishedListing(t, advertiser, admin, { title: 'Loft industrial en Basilea', propertyType: 'loft', operation: 'rent', salePrice: null, rentPrice: 3_200, address: { street: 'Hafenstrasse 3', postalCode: '4057', city: 'Basilea', location: { latitude: 47.57, longitude: 7.59 } } });
+    const hidden = await listingInReview(t, advertiser);
+    const buyer = await register(t);
+    const auth = bearer(buyer.accessToken);
+
+    await expectStatus(api.put(`/me/favorites/${id}`).set(auth), [200, 204]);
+    expect((await api.put(`/me/favorites/${hidden}`).set(auth)).status).toBe(404);
+    const favorites = await expectStatus(api.get('/me/favorites').set(auth), 200);
+    expect(JSON.stringify(favorites.body)).toContain(id);
+    expect(favorites.headers['cache-control']).toMatch(/no-store/);
+    await expectStatus(api.delete(`/me/favorites/${id}`).set(auth), [200, 204]);
+  });
+});

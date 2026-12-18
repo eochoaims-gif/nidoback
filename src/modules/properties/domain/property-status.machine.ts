@@ -1,0 +1,62 @@
+import { Operation, PropertyStatus } from '../../../generated/prisma/client';
+
+/** Quién solicita el cambio de estado. `system` = tareas programadas (vencimientos). */
+export type StatusActor = 'owner' | 'admin' | 'system';
+
+interface Transition {
+  from: PropertyStatus;
+  to: PropertyStatus;
+  actors: readonly StatusActor[];
+  /** Condición adicional según la operación del anuncio. */
+  allowedFor?: (operation: Operation) => boolean;
+}
+
+/**
+ * Patrón State Machine: única fuente de verdad del ciclo de vida de un anuncio.
+ * Refleja `getAdvertiserStatusActions` del frontend, pero separa las decisiones de moderación
+ * (solo administradores) de las acciones del anunciante.
+ */
+const TRANSITIONS: readonly Transition[] = [
+  { from: PropertyStatus.draft, to: PropertyStatus.in_review, actors: ['owner'] },
+  { from: PropertyStatus.in_review, to: PropertyStatus.draft, actors: ['owner', 'admin'] }, // retirar / pedir cambios
+  { from: PropertyStatus.in_review, to: PropertyStatus.published, actors: ['admin'] },
+  { from: PropertyStatus.in_review, to: PropertyStatus.rejected, actors: ['admin'] },
+  { from: PropertyStatus.published, to: PropertyStatus.paused, actors: ['owner', 'admin'] },
+  { from: PropertyStatus.published, to: PropertyStatus.sold, actors: ['owner'], allowedFor: (op) => op !== Operation.arriendo },
+  { from: PropertyStatus.published, to: PropertyStatus.rented, actors: ['owner'], allowedFor: (op) => op !== Operation.venta },
+  { from: PropertyStatus.published, to: PropertyStatus.expired, actors: ['system'] },
+  { from: PropertyStatus.paused, to: PropertyStatus.published, actors: ['owner'] },
+  { from: PropertyStatus.paused, to: PropertyStatus.draft, actors: ['owner'] }, // editar y volver a enviar
+  { from: PropertyStatus.paused, to: PropertyStatus.expired, actors: ['system'] },
+  { from: PropertyStatus.rejected, to: PropertyStatus.draft, actors: ['owner'] },
+  { from: PropertyStatus.expired, to: PropertyStatus.draft, actors: ['owner'] },
+];
+
+/** Estados en los que el anunciante puede editar el contenido del anuncio. */
+export const EDITABLE_STATUSES: readonly PropertyStatus[] = [PropertyStatus.draft, PropertyStatus.rejected, PropertyStatus.expired];
+
+/** Estados que consumen cupo del plan (`maxActiveListings`). */
+export const QUOTA_STATUSES: readonly PropertyStatus[] = [PropertyStatus.in_review, PropertyStatus.published, PropertyStatus.paused];
+
+export class PropertyStatusMachine {
+  static canTransition(from: PropertyStatus, to: PropertyStatus, actor: StatusActor, operation: Operation): boolean {
+    return TRANSITIONS.some(
+      (transition) =>
+        transition.from === from &&
+        transition.to === to &&
+        transition.actors.includes(actor) &&
+        (transition.allowedFor?.(operation) ?? true),
+    );
+  }
+
+  static availableTransitions(from: PropertyStatus, actor: StatusActor, operation: Operation): PropertyStatus[] {
+    return TRANSITIONS.filter(
+      (transition) =>
+        transition.from === from && transition.actors.includes(actor) && (transition.allowedFor?.(operation) ?? true),
+    ).map((transition) => transition.to);
+  }
+
+  static isEditable(status: PropertyStatus): boolean {
+    return EDITABLE_STATUSES.includes(status);
+  }
+}

@@ -1,0 +1,402 @@
+[
+  {
+    "id": "n001",
+    "slug": "villa-arce-zurichberg",
+    "title": "Villa Arce, diseño contemporáneo",
+    "operation": "venta",
+    "type": "casa",
+    "price": 2750000,
+    "city": "Zúrich",
+    "neighborhood": "Zürichberg",
+    "latitude": 47.372,
+    "longitude": 8.568,
+    "contact": {
+      "name": "Maja Keller",
+      "role": "Propietaria · Anunciante",
+      "email": "maja.keller@nido.example",
+      "phone": "+41 00 000 00 01",
+      "whatsapp": "+41 00 000 00 01"
+    },
+    "area": 245,
+    "lotArea": 410,
+    "bedrooms": 4,
+    "bathrooms": 3,
+    "parking": 2,
+    "year": 2023,
+    "badge": "Selección Nido",
+    "featured": true,
+    "images": [
+      "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600566753190-17f0baa2a6c3?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600566752355-35792bedcfea?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600607688969-a5bfcd646154?auto=format&fit=crop&w=1440&q=82"
+    ],
+    "description": "Villa contemporánea de ambientes luminosos, líneas arquitectónicas sobrias y una relación armoniosa con el paisaje. La zona social se abre a una terraza privada y el interior ofrece espacios para compartir y trabajar desde casa.",
+    "highlights": [
+      "Terraza privada",
+      "Ventanales de gran formato",
+      "Distribución familiar"
+    ],
+    "amenities": [
+      "Terraza",
+      "Jardín",
+      "Estudio",
+      "Seguridad"
+    ],
+    "surroundings": "Entorno residencial en Zürichberg, con acceso a espacios verdes y conexiones con el centro de Zúrich."
+  },
+  {
+    "id": "n002",
+    "slug": "apartamento-lumiere-ginebra",
+    "title": "Apartamento Lumière, luz y ciudad",
+    "operation": "venta",
+    "type": "apartamento",
+    "price": 1480000,
+    "city": "Ginebra",
+    "neighborhood": "Eaux-Vives",
+    "latitude": 46.202,
+    "longitude": 6.163,
+    "contact": {
+      "name": "Alessia Morel",
+      "role": "Propietaria · Anunciante",
+      "email": "alessia.morel@nido.example",
+      "phone": "+41 00 000 00 02",
+      "whatsapp": "+41 00 000 00 02"
+    },
+    "area": 128,
+    "bedrooms": 3,
+    "bathrooms": 2,
+    "parking": 1,
+    "year": 2021,
+    "floor": 5,
+    "badge": "Destacada",
+    "featured": true,
+    "images": [
+      "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600566753190-17f0baa2a6c3?auto=format&fit=crop&w=1440&q=82"
+    ],
+    "description": "Apartamento con sala abierta, cocina moderna y estancias bañadas por luz natural. Una propuesta urbana de diseño sereno en la que cada metro cuadrado está pensado para el confort.",
+    "highlights": [
+      "Balcón con luz natural",
+      "Cocina abierta",
+      "Distribución funcional"
+    ],
+    "amenities": [
+      "Balcón",
+      "Ascensor",
+      "Estudio"
+    ],
+    "surroundings": "Zona de Eaux-Vives con comercios, restaurantes, espacios públicos y acceso al entorno del lago Lemán."
+  },
+  {
+    "id": "n003",
+    "slug": "loft-atelier-basilea",
+    "title": "Loft Atelier, carácter urbano",
+    "operation": "arriendo",
+    "type": "loft",
+    "price": 2850,
+    "city": "Basilea",
+    "neighborhood": "St. Johann",
+    "latitude": 47.57,
+    "longitude": 7.579,
+    "contact": {
+      "name": "Noah Meier",
+      "role": "Propietario · Anunciante",
+      "email": "noah.meier@nido.example",
+      "phone": "+41 00 000 00 03",
+      "whatsapp": "+41 00 000 00 03"
+    },
+    "area": 82,
+    "bedrooms": 1,
+    "bathrooms": 1,
+    "parking": 0,
+    "year": 2020,
+    "floor": 3,
+    "adminFee": 230,
+    "badge": "Nuevo",
+    "featured": true,
+    "images": [
+      "https://images.unsplash.com/photo-1600607687644-c7171b42498f?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600566753190-17f0baa2a6c3?auto=format&fit=crop&w=1440&q=82"
+    ],
+    "description": "Loft de planta flexible, acabados cálidos y un espacio versátil para vivir y crear. Combina practicidad con una estética urbana y contemporánea.",
+    "highlights": [
+      "Planta abierta",
+      "Espacio de trabajo",
+      "Excelente iluminación"
+    ],
+    "amenities": [
+      "Ascensor",
+      "Coworking",
+      "Balcón"
+    ],
+    "surroundings": "Área de St. Johann, ideal para una rutina urbana próxima a servicios y conexiones de transporte."
+  },
+  {
+    "id": "n004",
+    "slug": "chalet-alpino-interlaken",
+    "title": "Chalet Alpino, naturaleza y calma",
+    "operation": "venta",
+    "type": "casa",
+    "price": 1950000,
+    "city": "Interlaken",
+    "neighborhood": "Unterseen",
+    "latitude": 46.685,
+    "longitude": 7.849,
+    "contact": {
+      "name": "Elena Frei",
+      "role": "Propietaria · Anunciante",
+      "email": "elena.frei@nido.example",
+      "phone": "+41 00 000 00 04",
+      "whatsapp": "+41 00 000 00 04"
+    },
+    "area": 212,
+    "lotArea": 575,
+    "bedrooms": 4,
+    "bathrooms": 3,
+    "parking": 2,
+    "year": 2019,
+    "badge": "Vista a la montaña",
+    "featured": false,
+    "images": [
+      "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600566752355-35792bedcfea?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1440&q=82"
+    ],
+    "description": "Un refugio de inspiración alpina con materiales naturales, espacios acogedores y terraza abierta al paisaje. Su distribución equilibra privacidad, descanso y vida familiar.",
+    "highlights": [
+      "Vista a los Alpes",
+      "Jardín amplio",
+      "Terraza para reuniones"
+    ],
+    "amenities": [
+      "Jardín",
+      "Terraza",
+      "Estudio"
+    ],
+    "surroundings": "Entorno de Unterseen, junto a Interlaken, rodeado de naturaleza y alternativas de ocio al aire libre."
+  },
+  {
+    "id": "n005",
+    "slug": "penthouse-leman-lausana",
+    "title": "Penthouse Léman, vistas abiertas",
+    "operation": "venta",
+    "type": "penthouse",
+    "price": 2320000,
+    "city": "Lausana",
+    "neighborhood": "Ouchy",
+    "latitude": 46.507,
+    "longitude": 6.629,
+    "contact": {
+      "name": "Sofia Martin",
+      "role": "Propietaria · Anunciante",
+      "email": "sofia.martin@nido.example",
+      "phone": "+41 00 000 00 05",
+      "whatsapp": "+41 00 000 00 05"
+    },
+    "area": 181,
+    "bedrooms": 3,
+    "bathrooms": 3,
+    "parking": 2,
+    "year": 2022,
+    "floor": 8,
+    "badge": "Vista al lago",
+    "featured": true,
+    "images": [
+      "https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600607688969-a5bfcd646154?auto=format&fit=crop&w=1440&q=82"
+    ],
+    "description": "Ático contemporáneo con espacios generosos y terraza protagonista. Sus áreas sociales, acabados sobrios y ventanas amplias generan una sensación constante de apertura.",
+    "highlights": [
+      "Terraza panorámica",
+      "Amplia sala comedor",
+      "Acabados de calidad"
+    ],
+    "amenities": [
+      "Terraza",
+      "Ascensor",
+      "Gimnasio",
+      "Seguridad"
+    ],
+    "surroundings": "Entorno de Ouchy, en Lausana, reconocido por su cercanía al lago y sus paseos peatonales."
+  },
+  {
+    "id": "n006",
+    "slug": "apartamento-aurora-berna",
+    "title": "Apartamento Aurora, vida tranquila",
+    "operation": "arriendo",
+    "type": "apartamento",
+    "price": 2980,
+    "city": "Berna",
+    "neighborhood": "Kirchenfeld",
+    "latitude": 46.938,
+    "longitude": 7.451,
+    "contact": {
+      "name": "Lukas Baumann",
+      "role": "Propietario · Anunciante",
+      "email": "lukas.baumann@nido.example",
+      "phone": "+41 00 000 00 06",
+      "whatsapp": "+41 00 000 00 06"
+    },
+    "area": 110,
+    "bedrooms": 3,
+    "bathrooms": 2,
+    "parking": 1,
+    "year": 2018,
+    "floor": 4,
+    "adminFee": 260,
+    "featured": false,
+    "images": [
+      "https://images.unsplash.com/photo-1600566753190-17f0baa2a6c3?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600607687644-c7171b42498f?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=1440&q=82"
+    ],
+    "description": "Apartamento equilibrado, de distribución funcional y detalles cálidos. Sus espacios están diseñados para disfrutar una rutina urbana con comodidad y tranquilidad.",
+    "highlights": [
+      "Balcón",
+      "Sala luminosa",
+      "Ubicación residencial"
+    ],
+    "amenities": [
+      "Balcón",
+      "Ascensor",
+      "Estudio"
+    ],
+    "surroundings": "Sector de Kirchenfeld, con oferta cultural, zonas verdes y accesos urbanos."
+  },
+  {
+    "id": "n007",
+    "slug": "casa-abeto-lucerna",
+    "title": "Casa Abeto, refugio familiar",
+    "operation": "venta",
+    "type": "casa",
+    "price": 1790000,
+    "city": "Lucerna",
+    "neighborhood": "Littau",
+    "latitude": 47.052,
+    "longitude": 8.262,
+    "contact": {
+      "name": "Mia Roth",
+      "role": "Propietaria · Anunciante",
+      "email": "mia.roth@nido.example",
+      "phone": "+41 00 000 00 07",
+      "whatsapp": "+41 00 000 00 07"
+    },
+    "area": 198,
+    "lotArea": 485,
+    "bedrooms": 4,
+    "bathrooms": 2,
+    "parking": 2,
+    "year": 2017,
+    "featured": false,
+    "images": [
+      "https://images.unsplash.com/photo-1600585152915-d208bec867a1?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1440&q=82"
+    ],
+    "description": "Casa familiar de ambientes cálidos y amplios espacios exteriores. Un lugar para compartir, trabajar desde casa y disfrutar de la naturaleza cotidiana.",
+    "highlights": [
+      "Jardín privado",
+      "Espacio para estudio",
+      "Zona exterior familiar"
+    ],
+    "amenities": [
+      "Jardín",
+      "Terraza",
+      "Estudio"
+    ],
+    "surroundings": "Área de Littau, en Lucerna, con alternativas de transporte y espacios recreativos."
+  },
+  {
+    "id": "n008",
+    "slug": "apartamento-atelier-zurich",
+    "title": "Apartamento Linden, diseño esencial",
+    "operation": "arriendo",
+    "type": "apartamento",
+    "price": 4200,
+    "city": "Zúrich",
+    "neighborhood": "Wiedikon",
+    "latitude": 47.369,
+    "longitude": 8.517,
+    "contact": {
+      "name": "Jonas Frei",
+      "role": "Propietario · Anunciante",
+      "email": "jonas.frei@nido.example",
+      "phone": "+41 00 000 00 08",
+      "whatsapp": "+41 00 000 00 08"
+    },
+    "area": 101,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "year": 2024,
+    "floor": 6,
+    "adminFee": 310,
+    "badge": "Nuevo",
+    "featured": false,
+    "images": [
+      "https://images.unsplash.com/photo-1600607688969-a5bfcd646154?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600566752355-35792bedcfea?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600607687644-c7171b42498f?auto=format&fit=crop&w=1440&q=82"
+    ],
+    "description": "Espacios luminosos, materiales honestos y una distribución eficiente. Una propuesta contemporánea para quienes buscan equilibrio entre diseño y vida urbana.",
+    "highlights": [
+      "Diseño actual",
+      "Ventanas amplias",
+      "Cerca de servicios"
+    ],
+    "amenities": [
+      "Ascensor",
+      "Balcón",
+      "Coworking"
+    ],
+    "surroundings": "Barrio de Wiedikon con comercio local y conexiones prácticas hacia otros sectores de Zúrich."
+  },
+  {
+    "id": "n009",
+    "slug": "apartamento-lago-lugano",
+    "title": "Apartamento Lago, estilo mediterráneo",
+    "operation": "venta",
+    "type": "apartamento",
+    "price": 920000,
+    "city": "Lugano",
+    "neighborhood": "Castagnola",
+    "latitude": 46.005,
+    "longitude": 8.968,
+    "contact": {
+      "name": "Nina Conti",
+      "role": "Propietaria · Anunciante",
+      "email": "nina.conti@nido.example",
+      "phone": "+41 00 000 00 09",
+      "whatsapp": "+41 00 000 00 09"
+    },
+    "area": 117,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "year": 2020,
+    "floor": 3,
+    "featured": false,
+    "images": [
+      "https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1440&q=82",
+      "https://images.unsplash.com/photo-1600566753190-17f0baa2a6c3?auto=format&fit=crop&w=1440&q=82"
+    ],
+    "description": "Apartamento sereno de estancias luminosas, acabados contemporáneos y una distribución que conecta las zonas de descanso y de encuentro.",
+    "highlights": [
+      "Balcón",
+      "Cocina abierta",
+      "Entorno junto al lago"
+    ],
+    "amenities": [
+      "Balcón",
+      "Ascensor",
+      "Seguridad"
+    ],
+    "surroundings": "Sector de Castagnola, en Lugano, con un entorno residencial junto al lago y áreas de paseo."
+  }
+]

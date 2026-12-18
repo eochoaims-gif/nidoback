@@ -1,0 +1,261 @@
+import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { MediaKind, Prisma, PropertyStatus, type StoredFile } from '../../../generated/prisma/client';
+import { paginate, type Paginated } from '../../../common/dto/pagination.dto';
+import { createSlug } from '../../../common/utils/slug';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { FilesService } from '../../storage/files.service';
+import { UploadPolicies, type UploadPolicy } from '../../storage/upload-policies';
+import { AdvertiserEligibilityService, type ListingQuota } from '../advertiser-eligibility.service';
+import { PropertyStatusMachine } from '../domain/property-status.machine';
+import { getSubmissionIssues } from '../domain/submission.policy';
+import { propertyInclude, PropertyMapper, type AdvertiserPropertyDto, type PropertyMediaDto, type PropertyWithRelations } from '../property.mapper';
+import type { MyPropertiesQueryDto } from './dto/property-input.dto';
+import { toPropertyData, type AdvertiserPropertyInputDto, type ReorderMediaContractDto } from './dto/advertiser-property-input.dto';
+
+const MEDIA_LIMITS: Record<MediaKind, number> = { image: 30, video: 3, document: 10 };
+const MEDIA_POLICIES: Record<MediaKind, UploadPolicy> = {
+  image: UploadPolicies.propertyImage,
+  video: UploadPolicies.propertyVideo,
+  document: UploadPolicies.propertyDocument,
+};
+
+export interface OwnerSummaryDto {
+  total: number;
+  byStatus: Record<PropertyStatus, number>;
+  favorites: number;
+  quota: ListingQuota;
+}
+
+/** Gestión de anuncios propios del anunciante (dashboard y asistente de publicación). */
+@Injectable()
+export class MyPropertiesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mapper: PropertyMapper,
+    private readonly files: FilesService,
+    private readonly eligibility: AdvertiserEligibilityService,
+  ) {}
+
+  async list(ownerId: string, query: MyPropertiesQueryDto): Promise<Paginated<AdvertiserPropertyDto>> {
+    const where: Prisma.PropertyWhereInput = {
+      ownerId,
+      ...(query.status?.length ? { status: { in: query.status } } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { title: { contains: query.q, mode: 'insensitive' } },
+              { city: { contains: query.q, mode: 'insensitive' } },
+              { address: { contains: query.q, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+    const orderBy: Prisma.PropertyOrderByWithRelationInput[] = {
+      updated: [{ updatedAt: 'desc' as const }],
+      created: [{ createdAt: 'desc' as const }],
+      title: [{ title: 'asc' as const }],
+      price: [{ salePrice: { sort: 'desc' as const, nulls: 'last' as const } }, { rentPrice: { sort: 'desc' as const, nulls: 'last' as const } }],
+    }[query.sort];
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.property.findMany({
+        where,
+        orderBy: [...orderBy, { id: 'asc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        include: propertyInclude,
+      }),
+      this.prisma.property.count({ where }),
+    ]);
+    return paginate(items.map((item) => this.mapper.toAdvertiser(item)), total, query.page, query.pageSize);
+  }
+
+  /** KPIs del dashboard: totales por estado, favoritos recibidos y cupo del plan. */
+  async summary(ownerId: string): Promise<OwnerSummaryDto> {
+    const [groups, favorites, quota] = await Promise.all([
+      this.prisma.property.groupBy({ by: ['status'], where: { ownerId }, _count: { _all: true } }),
+      this.prisma.favorite.count({ where: { property: { ownerId } } }),
+      this.eligibility.quota(ownerId),
+    ]);
+    const byStatus = Object.fromEntries(Object.values(PropertyStatus).map((status) => [status, 0])) as Record<PropertyStatus, number>;
+    for (const group of groups) byStatus[group.status] = group._count._all;
+    return { total: groups.reduce((sum, group) => sum + group._count._all, 0), byStatus, favorites, quota };
+  }
+
+  async findOne(ownerId: string, id: string): Promise<AdvertiserPropertyDto> {
+    return this.mapper.toAdvertiser(await this.load(ownerId, id));
+  }
+
+  async create(ownerId: string, dto: AdvertiserPropertyInputDto): Promise<AdvertiserPropertyDto> {
+    const owner = await this.prisma.user.findUniqueOrThrow({ where: { id: ownerId }, select: { name: true, email: true } });
+    const fields = toPropertyData(dto) as Prisma.PropertyUncheckedCreateInput;
+    const property = await this.prisma.property.create({
+      data: {
+        ...fields,
+        title: dto.title ?? '',
+        // Igual que `createInitialPropertyFormValues`: el contacto parte de los datos de registro.
+        contactName: dto.contact?.name || owner.name,
+        contactEmail: dto.contact?.email || owner.email,
+        slug: createSlug(dto.title || 'propiedad'),
+        ownerId,
+        status: PropertyStatus.draft,
+      },
+      include: propertyInclude,
+    });
+    return this.mapper.toAdvertiser(property);
+  }
+
+  async update(ownerId: string, id: string, dto: AdvertiserPropertyInputDto): Promise<AdvertiserPropertyDto> {
+    const property = await this.load(ownerId, id);
+    this.assertEditable(property);
+    const updated = await this.prisma.property.update({ where: { id }, data: toPropertyData(dto), include: propertyInclude });
+    return this.mapper.toAdvertiser(updated);
+  }
+
+  async remove(ownerId: string, id: string): Promise<void> {
+    const property = await this.load(ownerId, id);
+    const files = property.media.flatMap((media) => (media.file ? [media.file] : []));
+    await this.prisma.$transaction([
+      this.prisma.property.delete({ where: { id } }),
+      this.prisma.storedFile.deleteMany({ where: { id: { in: files.map((file) => file.id) } } }),
+    ]);
+    await this.files.purgeStorage(files);
+  }
+
+  /** Copia el anuncio (datos y archivos) como un nuevo borrador. */
+  async duplicate(ownerId: string, id: string): Promise<AdvertiserPropertyDto> {
+    const source = await this.load(ownerId, id);
+    const copiedFiles: StoredFile[] = [];
+    try {
+      const media: Prisma.PropertyMediaCreateWithoutPropertyInput[] = [];
+      for (const item of source.media) {
+        if (item.file) {
+          const file = await this.files.duplicate(item.file, ownerId);
+          copiedFiles.push(file);
+          media.push({ kind: item.kind, position: item.position, file: { connect: { id: file.id } } });
+        } else {
+          media.push({ kind: item.kind, position: item.position, externalUrl: item.externalUrl });
+        }
+      }
+      const {
+        id: _id, slug: _slug, status: _status, ownerId: _ownerId, createdAt: _c, updatedAt: _u, publishedAt: _p, expiresAt: _e,
+        moderationNote: _m, featured: _f, badge: _b, media: _media, owner: _owner, virtualTour: _tour, ...fields
+      } = source;
+      const copy = await this.prisma.property.create({
+        data: { ...fields, slug: createSlug(source.title), status: PropertyStatus.draft, owner: { connect: { id: ownerId } }, media: { create: media } },
+        include: propertyInclude,
+      });
+      return this.mapper.toAdvertiser(copy);
+    } catch (error) {
+      await Promise.all(copiedFiles.map((file) => this.files.remove(file).catch(() => undefined)));
+      throw error;
+    }
+  }
+
+  async changeStatus(ownerId: string, id: string, status: PropertyStatus): Promise<AdvertiserPropertyDto> {
+    const property = await this.load(ownerId, id);
+    if (!PropertyStatusMachine.canTransition(property.status, status, 'owner', property.operation)) {
+      throw new ConflictException({
+        code: 'INVALID_STATUS_TRANSITION',
+        message: `No se puede pasar de ${property.status} a ${status}.`,
+        allowed: PropertyStatusMachine.availableTransitions(property.status, 'owner', property.operation),
+      });
+    }
+
+    const data: Prisma.PropertyUpdateInput = { status };
+    if (status === PropertyStatus.in_review) {
+      const images = property.media.filter((media) => media.kind === MediaKind.image).length;
+      const issues = getSubmissionIssues(property, images);
+      if (issues.length) {
+        throw new UnprocessableEntityException({ code: 'PROPERTY_INCOMPLETE', message: 'Faltan datos obligatorios.', issues });
+      }
+      await this.eligibility.assertCanSubmit(ownerId);
+      data.moderationNote = null;
+    }
+    if (status === PropertyStatus.published && property.expiresAt && property.expiresAt <= new Date()) {
+      throw new ConflictException({ code: 'PROPERTY_EXPIRED', message: 'El anuncio ha vencido.' });
+    }
+
+    const updated = await this.prisma.property.update({ where: { id }, data, include: propertyInclude });
+    return this.mapper.toAdvertiser(updated);
+  }
+
+  // ───────── Medios ─────────
+
+  async addMedia(ownerId: string, id: string, kind: MediaKind, upload: Express.Multer.File | undefined): Promise<PropertyMediaDto> {
+    const property = await this.load(ownerId, id);
+    this.assertEditable(property);
+    const count = property.media.filter((media) => media.kind === kind).length;
+    if (count >= MEDIA_LIMITS[kind]) {
+      throw new UnprocessableEntityException({ code: 'MEDIA_LIMIT_REACHED', message: `Máximo ${MEDIA_LIMITS[kind]} archivos de tipo ${kind}.` });
+    }
+    const file = await this.files.store(ownerId, upload, MEDIA_POLICIES[kind]);
+    try {
+      const media = await this.prisma.propertyMedia.create({ data: { propertyId: id, kind, position: count, fileId: file.id } });
+      await this.prisma.property.update({ where: { id }, data: { updatedAt: new Date() } });
+      const saved = this.mapper.toAdvertiser(await this.load(ownerId, id)).media.find((item) => item.id === media.id);
+      if (!saved) throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Archivo no encontrado.' });
+      return saved;
+    } catch (error) {
+      await this.files.remove(file);
+      throw error;
+    }
+  }
+
+  async removeMedia(ownerId: string, id: string, mediaId: string): Promise<void> {
+    const property = await this.load(ownerId, id);
+    this.assertEditable(property);
+    const media = property.media.find((item) => item.id === mediaId);
+    if (!media) throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Archivo no encontrado.' });
+    if (media.file) await this.files.remove(media.file);
+    else await this.prisma.propertyMedia.delete({ where: { id: mediaId } });
+    await this.reindex(id, media.kind);
+  }
+
+  async reorderMedia(ownerId: string, id: string, dto: ReorderMediaContractDto): Promise<PropertyMediaDto[]> {
+    const property = await this.load(ownerId, id);
+    this.assertEditable(property);
+    const current = property.media.filter((media) => media.kind === dto.kind).map((media) => media.id);
+    if (current.length !== dto.mediaIds.length || !current.every((mediaId) => dto.mediaIds.includes(mediaId))) {
+      throw new UnprocessableEntityException({ code: 'INVALID_MEDIA_ORDER', message: 'La lista debe contener todos los archivos de ese tipo.' });
+    }
+    await this.prisma.$transaction(
+      dto.mediaIds.map((mediaId, position) => this.prisma.propertyMedia.update({ where: { id: mediaId }, data: { position } })),
+    );
+    return (await this.findOne(ownerId, id)).media.filter((media) => media.kind === dto.kind);
+  }
+
+  async openMedia(ownerId: string, id: string, mediaId: string) {
+    const property = await this.load(ownerId, id);
+    const media = property.media.find((item) => item.id === mediaId);
+    if (!media?.file) throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Archivo no encontrado.' });
+    return { file: media.file, stream: await this.files.open(media.file) };
+  }
+
+  /** Comprueba la propiedad del recurso (evita IDOR): un anuncio ajeno responde 404. */
+  async assertOwner(ownerId: string, id: string): Promise<PropertyWithRelations> {
+    return this.load(ownerId, id);
+  }
+
+  private async load(ownerId: string, id: string): Promise<PropertyWithRelations> {
+    const property = await this.prisma.property.findFirst({ where: { id, ownerId }, include: propertyInclude });
+    if (!property) throw new NotFoundException({ code: 'PROPERTY_NOT_FOUND', message: 'Propiedad no encontrada.' });
+    return property;
+  }
+
+  private assertEditable(property: PropertyWithRelations): void {
+    if (!PropertyStatusMachine.isEditable(property.status)) {
+      throw new ConflictException({
+        code: 'PROPERTY_NOT_EDITABLE',
+        message: 'Solo se pueden editar borradores, anuncios rechazados o vencidos. Pause el anuncio y vuelva a borrador para editarlo.',
+        status: property.status,
+      });
+    }
+  }
+
+  private async reindex(propertyId: string, kind: MediaKind): Promise<void> {
+    const items = await this.prisma.propertyMedia.findMany({ where: { propertyId, kind }, orderBy: { position: 'asc' } });
+    await this.prisma.$transaction(
+      items.map((item, position) => this.prisma.propertyMedia.update({ where: { id: item.id }, data: { position } })),
+    );
+  }
+}

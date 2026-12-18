@@ -1,0 +1,404 @@
+// Modelo de datos de Nido.
+// Los valores de los enums coinciden con los códigos que ya usa el frontend
+// (nido-marketplace/src/lib/*), para que la integración no requiera traducciones.
+
+// Prisma 7: cliente generado dentro del proyecto (CommonJS, como el resto de NestJS).
+// Importe siempre desde `src/generated/prisma/client`. La URL de la BD vive en prisma.config.ts.
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Usuarios y sesión ─────────────────────────────
+
+enum Role {
+  USER // busca propiedades
+  ADVERTISER // publica propiedades
+  ADMIN
+}
+
+/// Intención elegida en /register (RegisterIntent).
+enum RegisterIntent {
+  buscar
+  publicar
+  ambas
+}
+
+enum Locale {
+  es
+  en
+  de_CH @map("de-CH")
+}
+
+model User {
+  id               String         @id @default(uuid())
+  email            String         @unique /// Siempre en minúsculas.
+  passwordHash     String
+  name             String
+  role             Role           @default(USER)
+  intent           RegisterIntent @default(buscar)
+  region           String         @default("")
+  language         Locale         @default(es)
+  /// Se incrementa al cambiar o restablecer la contraseña: invalida al instante los access tokens emitidos antes.
+  tokenVersion     Int            @default(0)
+  /// Intentos fallidos de inicio de sesión seguidos (se reinicia al acertar).
+  failedLoginCount Int            @default(0)
+  /// Bloqueo temporal de la cuenta tras demasiados intentos fallidos.
+  lockedUntil      DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  advertiser          AdvertiserProfile?
+  properties          Property[]
+  favorites           Favorite[]
+  notifications       Notification[]
+  files               StoredFile[]
+}
+
+/// Enlace de recuperación de contraseña. Solo se guarda el hash SHA-256 del token;
+/// es de un solo uso (`usedAt`) y caduca en `expiresAt` (PASSWORD_RESET_TTL_MINUTES).
+model PasswordResetToken {
+  id          String    @id @default(uuid())
+  userId      String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  requestedIp String?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+}
+
+/// Token de refresco opaco. Solo se guarda su hash SHA-256.
+/// `familyId` agrupa las rotaciones de un mismo inicio de sesión: si se reutiliza
+/// un token ya rotado se revoca toda la familia (detección de robo).
+model RefreshToken {
+  id           String    @id @default(uuid())
+  userId       String
+  tokenHash    String    @unique
+  familyId     String
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  userAgent    String?
+  ip           String?
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+// ───────────────────────────── Archivos ─────────────────────────────
+
+enum FileVisibility {
+  public // imágenes y vídeos de anuncios
+  private // documentos de verificación y documentos internos
+}
+
+model StoredFile {
+  id           String         @id @default(uuid())
+  ownerId      String
+  storageKey   String         @unique
+  visibility   FileVisibility
+  originalName String
+  mimeType     String
+  size         Int
+  createdAt    DateTime       @default(now())
+
+  owner                User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  propertyMedia        PropertyMedia?
+  verificationDocument VerificationDocument?
+
+  @@index([ownerId])
+}
+
+// ───────────────────────────── Anunciantes ─────────────────────────────
+
+enum AdvertiserKind {
+  owner
+  representative
+  agency
+}
+
+enum VerificationStatus {
+  not_started
+  draft
+  in_review
+  changes_requested
+  approved
+  rejected
+  suspended
+}
+
+enum DocumentKind {
+  identity
+  representation
+  company_registry
+  company_authority
+}
+
+model AdvertiserProfile {
+  id                  String             @id @default(uuid())
+  userId              String             @unique
+  kind                AdvertiserKind?
+  legalName           String             @default("")
+  contactEmail        String             @default("")
+  phone               String             @default("")
+  canton              String             @default("")
+  companyName         String             @default("")
+  companyUid          String             @default("")
+  website             String             @default("")
+  representativeName  String             @default("")
+  representativeRole  String             @default("")
+  acceptedDeclaration Boolean            @default(false)
+  verificationStatus  VerificationStatus @default(not_started)
+  submittedAt         DateTime?
+  feedback            String             @default("")
+  planId              String?
+  planSelectedAt      DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  user      User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan      Plan?                     @relation(fields: [planId], references: [id])
+  documents VerificationDocument[]
+  history   VerificationHistoryItem[]
+
+  @@index([verificationStatus])
+}
+
+model VerificationDocument {
+  id        String       @id @default(uuid())
+  profileId String
+  kind      DocumentKind
+  fileId    String       @unique
+  createdAt DateTime     @default(now())
+
+  profile AdvertiserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  file    StoredFile        @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, kind])
+}
+
+model VerificationHistoryItem {
+  id        String             @id @default(uuid())
+  profileId String
+  status    VerificationStatus
+  /// VerificationNoteCode: submitted | approved | changes_requested | rejected | suspended
+  note      String
+  createdAt DateTime           @default(now())
+
+  profile AdvertiserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, createdAt])
+}
+
+// ───────────────────────────── Planes ─────────────────────────────
+
+enum PlanMode {
+  one_time
+  monthly
+}
+
+/// Catálogo comercial (src/lib/pricing-plans.ts). Las tarifas son propuestas: no hay cobros.
+model Plan {
+  id                String   @id /// private | starter | business | enterprise
+  priceCHF          Int
+  maxActiveListings Int
+  mode              PlanMode
+  durationDays      Int?
+  featured          Boolean  @default(false)
+  active            Boolean  @default(true)
+  featureKeys       String[]
+  sortOrder         Int      @default(0)
+  updatedAt         DateTime @updatedAt
+
+  advertisers AdvertiserProfile[]
+}
+
+// ───────────────────────────── Propiedades ─────────────────────────────
+
+enum PropertyStatus {
+  draft
+  in_review
+  published
+  paused
+  rejected
+  sold
+  rented
+  expired
+}
+
+enum Operation {
+  venta
+  arriendo
+  ambas
+}
+
+enum PropertyType {
+  apartamento
+  casa
+  loft
+  penthouse
+  terreno
+  comercial
+}
+
+model Property {
+  id      String         @id @default(uuid())
+  slug    String         @unique
+  ownerId String
+  status  PropertyStatus @default(draft)
+
+  title        String
+  operation    Operation     @default(venta)
+  propertyType PropertyType?
+  /// Precios en CHF enteros. Arriendos por mes.
+  salePrice    Int?
+  rentPrice    Int?
+  /// Gastos accesorios mensuales estimados (Nebenkosten).
+  adminFee     Int?
+
+  city         String @default("")
+  neighborhood String @default("")
+  address      String @default("")
+  postalCode   String @default("")
+  latitude     Float?
+  longitude    Float?
+
+  contactName            String  @default("")
+  contactEmail           String  @default("")
+  contactPhone           String  @default("")
+  whatsappPhone          String  @default("")
+  useRegistrationContact Boolean @default(false)
+
+  area          Int?
+  lotArea       Int?
+  bedrooms      Int    @default(0)
+  bathrooms     Int    @default(0)
+  halfBathrooms Int    @default(0)
+  livingRooms   Int    @default(1)
+  kitchens      Int    @default(1)
+  parking       Int    @default(0)
+  floor         Int?
+  yearBuilt     Int?
+  heating       String @default("")
+  energyRating  String @default("")
+
+  description     String   @default("")
+  characteristics String[]
+  amenities       String[]
+  highlights      String[]
+  surroundings    String   @default("")
+  badge           String?
+  featured        Boolean  @default(false)
+
+  /// Última observación de moderación (rechazo o cambios solicitados).
+  moderationNote String?
+  publishedAt    DateTime?
+  expiresAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  owner       User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  media       PropertyMedia[]
+  favorites   Favorite[]
+  virtualTour VirtualTour?
+
+  @@index([status, operation])
+  @@index([ownerId, status])
+  @@index([city])
+  @@index([latitude, longitude])
+}
+
+enum MediaKind {
+  image
+  video
+  document
+}
+
+/// Medio de un anuncio: archivo propio (fileId) o URL externa (datos de demostración).
+model PropertyMedia {
+  id          String    @id @default(uuid())
+  propertyId  String
+  kind        MediaKind
+  position    Int       @default(0)
+  fileId      String?   @unique
+  externalUrl String?
+  createdAt   DateTime  @default(now())
+
+  property Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  file     StoredFile? @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, kind, position])
+}
+
+model Favorite {
+  userId     String
+  propertyId String
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, propertyId])
+}
+
+/// Recorrido virtual 360° (src/lib/virtual-tour/types.ts). Plantas y escenas en JSON validado.
+model VirtualTour {
+  id           String   @id @default(uuid())
+  propertyId   String   @unique
+  title        String
+  startSceneId String
+  floors       Json
+  scenes       Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────────── Notificaciones ─────────────────────────────
+
+enum NotificationType {
+  property_accepted
+  property_rejected
+  property_changes_requested
+  property_expiring
+  verification_approved
+  verification_rejected
+  verification_changes_requested
+  verification_suspended
+  inquiry_received
+  billing_payment_failed
+  billing_plan_expiring
+}
+
+/// El texto se traduce en la UI a partir de `type` y `params` (no se guardan frases).
+model Notification {
+  id         String           @id @default(uuid())
+  userId     String
+  type       NotificationType
+  params     Json?
+  propertyId String?
+  readAt     DateTime?
+  archivedAt DateTime?
+  deletedAt  DateTime?
+  createdAt  DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deletedAt, createdAt])
+}

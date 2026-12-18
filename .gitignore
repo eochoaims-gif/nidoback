@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-openapi/
+# Cliente de Prisma 7 (se genera con `pnpm prisma:generate`, también tras `pnpm install`)
+src/generated/
+storage/
+.env
+.env.e2e
+coverage/
+*.tsbuildinfo
+
+# Configuración local de Claude Code (vista previa del navegador, permisos)
+.claude/
