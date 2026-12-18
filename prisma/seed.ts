@@ -124,10 +124,61 @@ async function seedDemoCatalog(): Promise<void> {
   console.log(`✔ ${demoProperties.length} propiedades de demostración (ficticias)`);
 }
 
+/**
+ * Anunciante de PRUEBA para el equipo (opcional): particular, verificación ya aprobada y plan Starter
+ * (10 anuncios activos), sin anuncios. Solo son datos: sus anuncios pasan por las mismas reglas
+ * (completitud, cupo del plan, moderación de un administrador).
+ * Se crea si se definen SEED_TEST_ADVERTISER_EMAIL y SEED_TEST_ADVERTISER_PASSWORD; no sobrescribe una cuenta existente.
+ */
+async function seedTestAdvertiser(): Promise<void> {
+  const email = process.env.SEED_TEST_ADVERTISER_EMAIL?.trim().toLowerCase();
+  const password = process.env.SEED_TEST_ADVERTISER_PASSWORD;
+  if (!email || !password) {
+    console.log('· Anunciante de prueba omitido (defina SEED_TEST_ADVERTISER_EMAIL y SEED_TEST_ADVERTISER_PASSWORD).');
+    return;
+  }
+  if (password.length < 12) {
+    console.warn('⚠ Anunciante de prueba omitido: SEED_TEST_ADVERTISER_PASSWORD necesita al menos 12 caracteres.');
+    return;
+  }
+  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  if (existing) {
+    console.log(`= Anunciante de prueba ${email} ya existe (sin cambios)`);
+    return;
+  }
+  const name = 'Anunciante de Prueba';
+  await prisma.user.create({
+    data: {
+      email,
+      name,
+      passwordHash: await hash(password),
+      role: Role.ADVERTISER,
+      intent: 'publicar',
+      advertiser: {
+        create: {
+          kind: AdvertiserKind.owner,
+          legalName: name,
+          contactEmail: email,
+          phone: '+41 44 000 00 00',
+          canton: 'ZH',
+          acceptedDeclaration: true,
+          verificationStatus: VerificationStatus.approved,
+          submittedAt: new Date(),
+          planId: 'starter',
+          planSelectedAt: new Date(),
+          history: { create: [{ status: VerificationStatus.in_review, note: 'submitted' }, { status: VerificationStatus.approved, note: 'approved' }] },
+        },
+      },
+    },
+  });
+  console.log(`✔ Anunciante de prueba ${email} (verificado, plan Starter, sin anuncios)`);
+}
+
 async function main(): Promise<void> {
   await seedPlans();
   await seedAdmin();
   await seedDemoCatalog();
+  await seedTestAdvertiser();
 }
 
 main()

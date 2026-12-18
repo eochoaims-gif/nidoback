@@ -54,6 +54,12 @@ pnpm start:dev                # http://localhost:4000/api/v1  ·  Swagger: /api/
 
 El seed crea el administrador con `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` (mín. 12 caracteres) y el anunciante de demostración `demo-anunciante@nido.example`, que solo admite inicio de sesión si define `SEED_DEMO_PASSWORD`.
 
+### Anunciante de prueba
+
+Opcional: si define `SEED_TEST_ADVERTISER_EMAIL` y `SEED_TEST_ADVERTISER_PASSWORD` (mín. 12 caracteres), `pnpm db:seed` crea un anunciante **particular, con la verificación aprobada y el plan Starter** (10 anuncios activos), sin anuncios. Sirve para probar la creación y publicación de anuncios sin pasar antes por el onboarding. Son solo datos: sus anuncios cumplen las mismas reglas (completitud, al menos una imagen, cupo del plan y aprobación de un administrador). Si la cuenta ya existe, el seed no la toca.
+
+Para aprobar un anuncio mientras el panel de administración no tenga la pantalla de moderación: abra `http://localhost:4000/api/v1/docs`, ejecute `POST /auth/login` con un administrador, pulse **Authorize** con el `accessToken`, busque el anuncio en `GET /admin/properties?status=in_review` y apruébelo con `POST /admin/properties/{id}/review` y `{ "decision": "approve" }`.
+
 ### Administradores
 
 No existe ninguna ruta HTTP para crear administradores. Hay dos vías, ambas desde la terminal de alguien con acceso a la base:
