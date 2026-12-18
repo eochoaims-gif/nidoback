@@ -42,7 +42,7 @@ export async function configureApp(app: NestExpressApplication): Promise<void> {
   const isProduction = config.get('NODE_ENV', { infer: true }) === 'production';
 
   app.setGlobalPrefix(API_PREFIX);
-  if (isProduction) app.set('trust proxy', 1);
+  if (isProduction) app.set('trust proxy', config.get('TRUST_PROXY_HOPS', { infer: true }));
   app.disable('x-powered-by');
 
   // `same-site` permite que el frontend (otro puerto/subdominio del mismo sitio) muestre las imágenes de /media.

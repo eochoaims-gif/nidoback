@@ -42,6 +42,17 @@ export class EnvironmentVariables {
   @IsString()
   COOKIE_DOMAIN?: string;
 
+  /**
+   * Proxies de confianza delante de la API en producción (Express `trust proxy`): cuántas entradas de
+   * X-Forwarded-For, contando desde la derecha, añaden proxies propios. Determina la IP real del cliente
+   * para el límite de peticiones y los registros. Demasiado alto permite falsear la IP; demasiado bajo
+   * hace que todos los usuarios compartan la IP de un proxy.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  TRUST_PROXY_HOPS: number = 1;
+
   @IsIn(['local', 'cloudinary'])
   STORAGE_DRIVER: 'local' | 'cloudinary' = 'local';
 

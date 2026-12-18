@@ -269,6 +269,8 @@ Las subidas pasan siempre por la API, que valida el tipo real del archivo (firma
 | `local` (por defecto) | Disco (`STORAGE_LOCAL_DIR/public`), servidos en `/media` | Disco (`STORAGE_LOCAL_DIR/private`), nunca servidos directamente |
 | `cloudinary` | CDN de Cloudinary (tipo `upload`); imágenes con `f_auto,q_auto` (WebP/AVIF y calidad automática) | Cloudinary tipo `authenticated`: solo el servidor los lee (enlace de descarga privada firmado, 1 h) y los entrega tras comprobar permisos |
 
+**Fotos de anuncios → WebP.** Se aceptan JPG, PNG, WebP y AVIF (máx. 10 MB), y antes de guardarlas el servidor (`ImageOptimizer`, con sharp) las convierte siempre a WebP con calidad 82, reduce el lado mayor a 2560 px, las endereza según la orientación EXIF y elimina todos los metadatos, ubicación GPS incluida. Rechaza las de más de 50 megapíxeles (413) y las dañadas (415). Procesa una imagen a la vez para no agotar la memoria. La respuesta y la base de datos guardan `image/webp`, el tamaño final y el nombre con `.webp`. No se convierten los vídeos, los documentos de verificación (se conservan íntegros) ni los archivos ya subidos. Al ser independiente del proveedor, sirve igual para disco, Cloudinary o un futuro S3. Ajustes en `UploadPolicies.propertyImage.imageOutput`.
+
 Configurar Cloudinary (en `.env`, nunca en el repositorio):
 
 ```bash
@@ -284,6 +286,15 @@ pnpm storage:check                                                  # sube, lee 
 - Cambiar de `local` a `cloudinary` no migra los archivos ya subidos: los registros existentes siguen apuntando a su clave. Con la base compartida actual no hay archivos subidos que migrar (las fotos de demostración son URLs externas).
 - Documentos de identidad: son datos personales sensibles. Antes de producción, revise la región de datos de su plan de Cloudinary o use un almacenamiento en Suiza/UE para los privados.
 - El frontend debe permitir imágenes de `res.cloudinary.com` si usa `next/image` (`images.remotePatterns`).
+
+## IP real del cliente detrás de proxies
+
+En producción la API confía en `TRUST_PROXY_HOPS` proxies propios (Express `trust proxy`) para obtener la IP del cliente desde `X-Forwarded-For`. Esa IP alimenta el límite de peticiones (p. ej. 10 intentos de login por minuto) y los registros de seguridad.
+
+- Muy bajo: todos los usuarios comparten la IP de un proxy y el límite los bloquea a la vez.
+- Muy alto: un cliente puede falsear su IP enviando su propio `X-Forwarded-For`.
+
+Calibración: inicie sesión a través del frontend y compruebe la columna `ip` del último `RefreshToken`. Debe ser la IP pública del navegador, no una `10.x`/`172.x` ni la del servidor del frontend. Suba el valor de uno en uno y repita; después confirme que un `X-Forwarded-For` falso enviado por el cliente no aparece como IP.
 
 ## Pruebas e2e
 

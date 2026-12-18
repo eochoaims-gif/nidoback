@@ -30,7 +30,11 @@ describe('Del registro del anunciante al catálogo público (e2e)', () => {
     expect(errorCode(withoutImage)).toBe('property_incomplete');
     expect(withoutImage.body.error.details.issues).toEqual(['images']);
 
-    await expectStatus(api.post(`/advertiser/properties/${id}/media`).set(auth).field('kind', 'image').attach('file', PNG_1PX, { filename: 'fachada.png', contentType: 'image/png' }), 201);
+    const uploaded = await expectStatus(api.post(`/advertiser/properties/${id}/media`).set(auth).field('kind', 'image').attach('file', PNG_1PX, { filename: 'fachada.png', contentType: 'image/png' }), 201);
+    // Las fotos se guardan siempre en WebP (conversión en el servidor).
+    expect(JSON.stringify(uploaded.body)).toMatch(/"mimeType":"image\/webp"/);
+    expect(JSON.stringify(uploaded.body)).toMatch(/"fileName":"fachada\.webp"/);
+    expect(JSON.stringify(uploaded.body)).toMatch(/\.webp"/);
     const unverified = await api.post(`/advertiser/properties/${id}/status`).set(auth).send({ status: 'in_review' });
     expect(unverified.status).toBe(403);
     expect(errorReason(unverified)).toBe('verification_required');

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../../config/env.validation';
 import { CloudinaryStorage } from './cloudinary.storage';
 import { FilesService } from './files.service';
+import { ImageOptimizer } from './image-optimizer';
 import { LocalDiskStorage } from './local-disk.storage';
 import { StorageProvider } from './storage.provider';
 
@@ -16,6 +17,7 @@ import { StorageProvider } from './storage.provider';
       useFactory: (config: ConfigService<EnvironmentVariables, true>): StorageProvider =>
         config.get('STORAGE_DRIVER', { infer: true }) === 'cloudinary' ? new CloudinaryStorage(config) : new LocalDiskStorage(config),
     },
+    ImageOptimizer,
     FilesService,
   ],
   exports: [FilesService],

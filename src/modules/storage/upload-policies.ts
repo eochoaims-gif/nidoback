@@ -1,4 +1,5 @@
 import { FileVisibility } from '../../generated/prisma/client';
+import type { ImageOutput } from './image-optimizer';
 
 export interface UploadPolicy {
   folder: string;
@@ -6,6 +7,8 @@ export interface UploadPolicy {
   maxBytes: number;
   /** mime → extensión guardada. */
   allowed: Record<string, string>;
+  /** Si existe, las imágenes se convierten antes de guardarse (ver ImageOptimizer). */
+  imageOutput?: ImageOutput;
 }
 
 const MB = 1024 * 1024;
@@ -16,6 +19,8 @@ export const UploadPolicies = {
     visibility: FileVisibility.public,
     maxBytes: 10 * MB,
     allowed: { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' },
+    // Todas las fotos de anuncios se guardan en WebP, ≤ 2560 px y sin metadatos (GPS incluido).
+    imageOutput: { format: 'webp', quality: 82, maxDimension: 2560, maxInputPixels: 50_000_000 },
   },
   propertyVideo: {
     folder: 'properties/videos',

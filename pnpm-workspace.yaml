@@ -5,6 +5,7 @@ onlyBuiltDependencies:
   - prisma
   - argon2
   - esbuild
+  - sharp
 
 # Prisma 7.10.1 fija effect 3.20.0 (ReDoS, GHSA alta) en @prisma/config. Misma versión mayor.
 # Revisar al actualizar Prisma: si ya trae >= 3.22.1, borrar esta línea.

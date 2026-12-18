@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import type { Readable } from 'node:stream';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ImageOptimizer } from './image-optimizer';
 import { StorageProvider } from './storage.provider';
 import { matchesSignature, type UploadPolicy } from './upload-policies';
 
@@ -23,6 +24,7 @@ export class FilesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageProvider,
+    private readonly images: ImageOptimizer,
   ) {}
 
   /** Valida (tamaño, tipo y firma) y guarda un archivo subido. */
@@ -40,17 +42,23 @@ export class FilesService {
       });
     }
 
-    const storageKey = `${policy.folder}/${randomUUID()}${extension}`;
-    await this.storage.save(storageKey, file.buffer, policy.visibility);
+    let content = { data: file.buffer, mimeType: file.mimetype, extension, originalName: file.originalname };
+    if (policy.imageOutput && file.mimetype.startsWith('image/')) {
+      const image = await this.images.optimize(file.buffer, policy.imageOutput);
+      content = { data: image.data, mimeType: image.mimeType, extension: image.extension, originalName: withExtension(file.originalname, image.extension) };
+    }
+
+    const storageKey = `${policy.folder}/${randomUUID()}${content.extension}`;
+    await this.storage.save(storageKey, content.data, policy.visibility);
     try {
       return await this.prisma.storedFile.create({
         data: {
           ownerId,
           storageKey,
           visibility: policy.visibility,
-          originalName: sanitizeName(file.originalname),
-          mimeType: file.mimetype,
-          size: file.size,
+          originalName: sanitizeName(content.originalName),
+          mimeType: content.mimeType,
+          size: content.data.length,
         },
       });
     } catch (error) {
@@ -106,4 +114,11 @@ export class FilesService {
 
 function sanitizeName(name: string): string {
   return name.replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 180) || 'archivo';
+}
+
+/** `salon.PNG` → `salon.webp` (el nombre mostrado coincide con el formato guardado). */
+function withExtension(name: string, extension: string): string {
+  const base = posix.basename(name.replace(/\\/g, '/'));
+  const dot = base.lastIndexOf('.');
+  return `${dot > 0 ? base.slice(0, dot) : base}${extension}`;
 }
