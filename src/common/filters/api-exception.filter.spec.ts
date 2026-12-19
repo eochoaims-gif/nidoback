@@ -4,7 +4,7 @@ import { ApiExceptionFilter } from './api-exception.filter';
 function run(exception: unknown) {
   const json = jest.fn();
   const status = jest.fn(() => ({ json }));
-  const host = { switchToHttp: () => ({ getResponse: () => ({ status }) }) } as unknown as ArgumentsHost;
+  const host = { switchToHttp: () => ({ getResponse: () => ({ status }), getRequest: () => ({ method: 'GET', path: '/api/v1/x' }) }) } as unknown as ArgumentsHost;
   new ApiExceptionFilter().catch(exception, host);
   return { status: status.mock.calls[0]?.[0 as never], body: json.mock.calls[0]?.[0 as never] };
 }

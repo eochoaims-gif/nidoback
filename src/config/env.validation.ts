@@ -53,6 +53,16 @@ export class EnvironmentVariables {
   @Max(10)
   TRUST_PROXY_HOPS: number = 1;
 
+  /** Monitorización de errores (opcional). Vacío = desactivada. */
+  @IsOptional()
+  @IsString()
+  SENTRY_DSN?: string;
+
+  /** Nombre del entorno en el panel de monitorización (por defecto, NODE_ENV). */
+  @IsOptional()
+  @IsString()
+  SENTRY_ENVIRONMENT?: string;
+
   @IsIn(['local', 'cloudinary'])
   STORAGE_DRIVER: 'local' | 'cloudinary' = 'local';
 

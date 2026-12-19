@@ -6,6 +6,8 @@ import type { EnvironmentVariables } from '../../config/env.validation';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { AccountController } from './account.controller';
+import { AccountService } from './account.service';
 import { PasswordHasher } from './password-hasher.service';
 import { PasswordResetService } from './password-reset.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -29,8 +31,8 @@ import { TokenService } from './token.service';
       }),
     }),
   ],
-  controllers: [AuthController],
-  providers: [AuthService, TokenService, PasswordHasher, PasswordResetService, JwtStrategy],
+  controllers: [AuthController, AccountController],
+  providers: [AuthService, AccountService, TokenService, PasswordHasher, PasswordResetService, JwtStrategy],
   exports: [TokenService, PasswordHasher],
 })
 export class AuthModule {}

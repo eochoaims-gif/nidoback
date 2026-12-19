@@ -11,7 +11,8 @@ export type SecurityEvent =
   | 'password_reset_requested'
   | 'password_reset_completed'
   | 'password_reset_invalid_token'
-  | 'access_forbidden';
+  | 'access_forbidden'
+  | 'account_deleted';
 
 export interface SecurityEventContext {
   userId?: string;

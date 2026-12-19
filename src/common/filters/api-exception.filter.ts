@@ -1,6 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
 import type { Response } from 'express';
+import { reportError } from '../monitoring/error-reporting';
 
 /**
  * Formato único de error acordado con el frontend (src/services/http/api-error.ts):
@@ -21,6 +22,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const { status, body } = this.toError(exception);
     if (status >= 500) {
       this.logger.error(exception instanceof Error ? exception.stack ?? exception.message : String(exception));
+      const request = host.switchToHttp().getRequest<{ method?: string; path?: string }>();
+      reportError(exception, { method: request?.method, path: request?.path });
     }
     response.status(status).json({ error: body });
   }

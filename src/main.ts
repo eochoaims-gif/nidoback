@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { bodyParserErrors } from './common/middleware/body-parser-errors.middleware';
+import { initErrorReporting } from './common/monitoring/error-reporting';
 import { parseOrigins, type EnvironmentVariables } from './config/env.validation';
 import { LocalDiskStorage } from './modules/storage/local-disk.storage';
 import { REFRESH_COOKIE } from './modules/auth/refresh-cookie';
@@ -87,6 +88,8 @@ export async function configureApp(app: NestExpressApplication): Promise<void> {
 }
 
 async function bootstrap(): Promise<void> {
+  // Antes de crear la app; `process.env` ya incluye `.env` (ConfigModule lo carga al importar AppModule).
+  if (initErrorReporting()) Logger.log('Monitorización de errores activa (SENTRY_DSN).', 'Bootstrap');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   await configureApp(app);
   const port = app.get(ConfigService).get<number>('PORT') ?? 4000;

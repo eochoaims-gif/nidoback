@@ -1,0 +1,65 @@
+# Comprobaciones del backend en cada push y pull request.
+# Render despliega `main` automáticamente: si este flujo falla, revise antes de dar por bueno el despliegue
+# (o active en Render "Auto-Deploy: After CI Checks Pass" para que solo despliegue con CI en verde).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      # Base desechable SOLO para las pruebas e2e (se vacía en cada ejecución).
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: nido
+          POSTGRES_PASSWORD: nido
+          POSTGRES_DB: nido_e2e
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U nido -d nido_e2e"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+
+    env:
+      E2E_DATABASE_URL: postgresql://nido:nido@localhost:5432/nido_e2e?schema=public
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4 # versión tomada de "packageManager" en package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Tipos
+        run: pnpm typecheck
+
+      - name: Pruebas unitarias
+        run: pnpm test
+
+      - name: Pruebas e2e
+        run: pnpm test:e2e
+
+      - name: Compilación
+        run: pnpm build
+
+      - name: Auditoría de dependencias de producción
+        run: pnpm audit --prod --audit-level high
