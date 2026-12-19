@@ -8,7 +8,7 @@ import { AdvertiserEligibilityService } from '../properties/advertiser-eligibili
 import { PlansService } from '../plans/plans.service';
 import { FilesService, type StoredFileDto } from '../storage/files.service';
 import { UploadPolicies } from '../storage/upload-policies';
-import type { AdminAdvertisersQueryDto, ReviewVerificationDto, UpdateAdvertiserDto } from './dto/advertiser.dto';
+import type { AdminAdvertisersQueryDto, QuotaDto, ReviewVerificationDto, UpdateAdvertiserDto } from './dto/advertiser.dto';
 import {
   ADVERTISER_FIELDS, EDITABLE_VERIFICATION_STATUSES, getVerificationIssues, requiredDocuments,
   type AdvertiserField, type VerificationErrorField, type VerificationIssue,
@@ -140,15 +140,16 @@ export class AdvertisersService {
     return this.toState(updated);
   }
 
+  /** Cupo actual del anunciante (lo mismo que comprueba el envío a revisión). */
+  async quota(userId: string): Promise<QuotaDto> {
+    const { plan, used, remaining } = await this.eligibility.quota(userId);
+    return { planId: plan?.id ?? null, planActive: plan?.active ?? false, limit: plan?.maxActiveListings ?? 0, used, remaining };
+  }
+
   /** Selección de plan (sin cobro: las tarifas son demostrativas). */
   async selectPlan(userId: string, planId: string): Promise<AdvertiserStateDto> {
     const { profile, roleChanged } = await this.ensureProfile(userId);
-    const plan = await this.prisma.plan.findUnique({ where: { id: this.plans.normalizeId(planId) } });
-    if (!plan?.active) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Plan no disponible.' });
-    const { used } = await this.eligibility.quota(userId);
-    if (used > plan.maxActiveListings) {
-      throw new ConflictException({ code: 'PLAN_LIMIT_EXCEEDED', message: 'Tiene más anuncios activos de los que permite este plan.', used });
-    }
+    const plan = await this.assignablePlan(userId, planId);
     const updated = await this.prisma.advertiserProfile.update({
       where: { id: profile.id },
       data: { planId: plan.id, planSelectedAt: new Date() },
@@ -157,7 +158,26 @@ export class AdvertisersService {
     return { ...this.toState(updated), ...(roleChanged ? { roleChanged } : {}) };
   }
 
+  /** Plan activo y con cupo suficiente para los anuncios que el anunciante ya tiene activos. */
+  private async assignablePlan(userId: string, planId: string) {
+    const plan = await this.prisma.plan.findUnique({ where: { id: this.plans.normalizeId(planId) } });
+    if (!plan?.active) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Plan no disponible.' });
+    const { used } = await this.eligibility.quota(userId);
+    if (used > plan.maxActiveListings) {
+      throw new ConflictException({ code: 'PLAN_LIMIT_EXCEEDED', message: 'Tiene más anuncios activos de los que permite este plan.', used, limit: plan.maxActiveListings });
+    }
+    return plan;
+  }
+
   // ───────── Administración ─────────
+
+  /** El administrador asigna o cambia el plan de un anunciante existente (mismas reglas, sin cobro). */
+  async adminAssignPlan(userId: string, planId: string): Promise<AdminAdvertiserDto> {
+    const profile = await this.requireProfile(userId);
+    const plan = await this.assignablePlan(userId, planId);
+    await this.prisma.advertiserProfile.update({ where: { id: profile.id }, data: { planId: plan.id, planSelectedAt: new Date() } });
+    return this.adminFindOne(userId);
+  }
 
   async adminList(query: AdminAdvertisersQueryDto): Promise<Paginated<AdminAdvertiserDto>> {
     const where: Prisma.AdvertiserProfileWhereInput = {

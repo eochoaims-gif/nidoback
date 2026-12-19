@@ -2187,6 +2187,33 @@
         ]
       }
     },
+    "/api/v1/me/advertiser/quota": {
+      "get": {
+        "operationId": "AdvertiserController_quota",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cupo de anuncios activos del plan: límite, usados y restantes.",
+        "tags": [
+          "advertiser"
+        ]
+      }
+    },
     "/api/v1/me/advertiser/plan": {
       "put": {
         "operationId": "AdvertiserController_selectPlan",
@@ -2368,6 +2395,52 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/advertisers/{userId}/plan": {
+      "put": {
+        "operationId": "AdminAdvertisersController_assignPlan",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Asigna o cambia el plan del anunciante (sin cobro). 409 plan_limit_exceeded si tiene más anuncios activos que el límite.",
         "tags": [
           "admin"
         ]
@@ -2932,6 +3005,11 @@
           "priceCHF": {
             "type": "number"
           },
+          "yearlyPriceCHF": {
+            "type": "number",
+            "nullable": true,
+            "description": "Precio anual (solo mode=monthly). null = sin opción anual."
+          },
           "maxActiveListings": {
             "type": "number"
           },
@@ -2957,17 +3035,23 @@
             "items": {
               "type": "string"
             }
+          },
+          "sortOrder": {
+            "type": "number",
+            "description": "Orden de presentación (ascendente)."
           }
         },
         "required": [
           "id",
           "priceCHF",
+          "yearlyPriceCHF",
           "maxActiveListings",
           "mode",
           "durationDays",
           "featured",
           "active",
-          "featureKeys"
+          "featureKeys",
+          "sortOrder"
         ]
       },
       "UpdatePlanDto": {
@@ -2977,6 +3061,13 @@
             "type": "number",
             "minimum": 0,
             "maximum": 100000
+          },
+          "yearlyPriceCHF": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "Solo planes mensuales; null quita la opción anual."
           },
           "maxActiveListings": {
             "type": "number",
@@ -3014,6 +3105,11 @@
                 "feature5"
               ]
             }
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
           }
         }
       },
@@ -3510,6 +3606,37 @@
             "type": "boolean"
           }
         }
+      },
+      "QuotaDto": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "nullable": true,
+            "example": "starter"
+          },
+          "planActive": {
+            "type": "boolean",
+            "description": "false si el plan fue desactivado: no se pueden enviar anuncios a revisión."
+          },
+          "limit": {
+            "type": "number",
+            "description": "maxActiveListings del plan (0 sin plan)."
+          },
+          "used": {
+            "type": "number"
+          },
+          "remaining": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "planId",
+          "planActive",
+          "limit",
+          "used",
+          "remaining"
+        ]
       },
       "SelectPlanDto": {
         "type": "object",

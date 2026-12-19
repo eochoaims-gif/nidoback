@@ -217,6 +217,8 @@ enum PlanMode {
 model Plan {
   id                String   @id /// private | starter | business | enterprise
   priceCHF          Int
+  /// Precio anual en CHF (solo planes mensuales). null = no se ofrece facturación anual.
+  yearlyPriceCHF    Int?
   maxActiveListings Int
   mode              PlanMode
   durationDays      Int?

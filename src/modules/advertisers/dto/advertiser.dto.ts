@@ -52,6 +52,15 @@ export class UploadDocumentQueryDto {
   kind!: DocumentKind;
 }
 
+/** Cupo de anuncios activos (en revisión, publicados o pausados) frente al límite del plan. */
+export class QuotaDto {
+  @ApiProperty({ nullable: true, type: String, example: 'starter' }) planId!: string | null;
+  @ApiProperty({ description: 'false si el plan fue desactivado: no se pueden enviar anuncios a revisión.' }) planActive!: boolean;
+  @ApiProperty({ description: 'maxActiveListings del plan (0 sin plan).' }) limit!: number;
+  @ApiProperty() used!: number;
+  @ApiProperty() remaining!: number;
+}
+
 export class SelectPlanDto {
   @ApiProperty({ example: 'starter' })
   @IsString()

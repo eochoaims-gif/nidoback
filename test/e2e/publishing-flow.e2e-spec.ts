@@ -144,6 +144,50 @@ describe('Del registro del anunciante al catálogo público (e2e)', () => {
     await expectStatus(api.post(`/advertiser/properties/${second.body.id}/status`).set(auth).send({ status: 'in_review' }), 200);
   });
 
+  it('expone el cupo y permite al administrador cambiar el plan con las mismas reglas', async () => {
+    const api = client(t);
+    const advertiser = await verifiedAdvertiser(t, admin, 'private');
+    const auth = bearer(advertiser.accessToken);
+    expect((await expectStatus(api.get('/me/advertiser/quota').set(auth), 200)).body).toEqual({ planId: 'private', planActive: true, limit: 1, used: 0, remaining: 1 });
+    await listingInReview(t, advertiser);
+    expect((await api.get('/me/advertiser/quota').set(auth)).body).toMatchObject({ limit: 1, used: 1, remaining: 0 });
+
+    // Asignación por el administrador (p. ej. un plan de cortesía).
+    const adminAuth = bearer(admin.accessToken);
+    const assigned = await expectStatus(api.put(`/admin/advertisers/${advertiser.userId}/plan`).set(adminAuth).send({ planId: 'starter' }), 200);
+    expect(assigned.body.plan.id).toBe('starter');
+    expect((await api.get('/me/advertiser/quota').set(auth)).body).toMatchObject({ planId: 'starter', limit: 10, used: 1, remaining: 9 });
+
+    // Reglas: plan inexistente o inactivo → 404; el anunciante no usa rutas de admin → 403.
+    expect(errorCode(await api.put(`/admin/advertisers/${advertiser.userId}/plan`).set(adminAuth).send({ planId: 'nope' }))).toBe('not_found');
+    expect((await api.put(`/admin/advertisers/${advertiser.userId}/plan`).set(auth).send({ planId: 'business' })).status).toBe(403);
+
+    // Un plan desactivado deja de servir para publicar y el cupo lo indica.
+    await expectStatus(api.patch('/admin/plans/starter').set(adminAuth).send({ active: false }), 200);
+    expect((await api.get('/me/advertiser/quota').set(auth)).body).toMatchObject({ planId: 'starter', planActive: false });
+    await expectStatus(api.patch('/admin/plans/starter').set(adminAuth).send({ active: true }), 200);
+  });
+
+  it('planes: precio anual solo en mensuales y orden de presentación', async () => {
+    const api = client(t);
+    const adminAuth = bearer(admin.accessToken);
+    const initial = (await expectStatus(api.get('/plans'), 200)).body as Array<{ id: string; yearlyPriceCHF: number | null; sortOrder: number }>;
+    expect(initial.map((plan) => plan.id)).toEqual(['private', 'starter', 'business', 'enterprise']);
+    expect(initial.every((plan) => plan.yearlyPriceCHF === null && typeof plan.sortOrder === 'number')).toBe(true);
+
+    expect((await expectStatus(api.patch('/admin/plans/business').set(adminAuth).send({ yearlyPriceCHF: 2990 }), 200)).body.yearlyPriceCHF).toBe(2990);
+    // En un plan de pago único no existe la facturación anual.
+    expect((await expectStatus(api.patch('/admin/plans/private').set(adminAuth).send({ yearlyPriceCHF: 500 }), 200)).body.yearlyPriceCHF).toBeNull();
+    expect((await api.patch('/admin/plans/business').set(adminAuth).send({ yearlyPriceCHF: -1 })).status).toBe(400);
+
+    await expectStatus(api.patch('/admin/plans/enterprise').set(adminAuth).send({ sortOrder: 0 }), 200);
+    expect(((await api.get('/plans')).body as Array<{ id: string }>)[0].id).toBe('enterprise');
+
+    const reset = (await expectStatus(api.post('/admin/plans/reset').set(adminAuth), 201)).body as Array<{ id: string; yearlyPriceCHF: number | null }>;
+    expect(reset.map((plan) => plan.id)).toEqual(['private', 'starter', 'business', 'enterprise']);
+    expect(reset.every((plan) => plan.yearlyPriceCHF === null)).toBe(true);
+  });
+
   it('un anuncio rechazado vuelve al anunciante con la nota y puede corregirse', async () => {
     const api = client(t);
     const advertiser = await verifiedAdvertiser(t, admin, 'starter');

@@ -3,7 +3,7 @@ import {
   StreamableFile, UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DocumentKind, Role } from '../../generated/prisma/client';
 import { memoryStorage } from 'multer';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -13,7 +13,7 @@ import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { toAttachment } from '../storage/file-response';
 import { UploadPolicies } from '../storage/upload-policies';
 import {
-  AdminAdvertisersQueryDto, ReviewVerificationDto, SelectPlanDto, UpdateAdvertiserDto, UploadDocumentQueryDto,
+  AdminAdvertisersQueryDto, QuotaDto, ReviewVerificationDto, SelectPlanDto, UpdateAdvertiserDto, UploadDocumentQueryDto,
 } from './dto/advertiser.dto';
 import { AdvertisersService, type AdminAdvertiserDto, type AdvertiserStateDto } from './advertisers.service';
 
@@ -76,6 +76,13 @@ export class AdvertiserController {
     return this.advertisers.submit(user.id);
   }
 
+  @Get('quota')
+  @ApiOperation({ summary: 'Cupo de anuncios activos del plan: límite, usados y restantes.' })
+  @ApiOkResponse({ type: QuotaDto })
+  quota(@CurrentUser() user: AuthenticatedUser): Promise<QuotaDto> {
+    return this.advertisers.quota(user.id);
+  }
+
   @Put('plan')
   @ApiOperation({ summary: 'Selecciona un plan (sin cobro real).' })
   selectPlan(@CurrentUser() user: AuthenticatedUser, @Body() dto: SelectPlanDto): Promise<AdvertiserStateDto> {
@@ -107,6 +114,12 @@ export class AdminAdvertisersController {
   ): Promise<StreamableFile> {
     const { file, stream } = await this.advertisers.openDocument(userId, kind);
     return toAttachment(stream, file);
+  }
+
+  @Put(':userId/plan')
+  @ApiOperation({ summary: 'Asigna o cambia el plan del anunciante (sin cobro). 409 plan_limit_exceeded si tiene más anuncios activos que el límite.' })
+  assignPlan(@Param('userId', ParseUUIDPipe) userId: string, @Body() dto: SelectPlanDto): Promise<AdminAdvertiserDto> {
+    return this.advertisers.adminAssignPlan(userId, dto.planId);
   }
 
   @Post(':userId/review')

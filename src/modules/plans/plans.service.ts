@@ -18,14 +18,17 @@ export class PlansService {
   }
 
   async update(id: string, dto: UpdatePlanDto): Promise<PlanDto> {
-    const exists = await this.prisma.plan.findUnique({ where: { id }, select: { id: true } });
+    const exists = await this.prisma.plan.findUnique({ where: { id }, select: { id: true, mode: true } });
     if (!exists) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Plan no encontrado.' });
+    const mode = dto.mode ?? exists.mode;
     const plan = await this.prisma.plan.update({
       where: { id },
       data: {
         ...dto,
         // Un plan mensual no tiene duración fija.
         durationDays: dto.mode === 'monthly' ? null : dto.durationDays,
+        // El precio anual solo existe en planes mensuales.
+        yearlyPriceCHF: mode === 'one_time' ? null : dto.yearlyPriceCHF,
       },
     });
     return toPlanDto(plan);

@@ -4,7 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { QUOTA_STATUSES } from './domain/property-status.machine';
 
 export interface ListingQuota {
-  plan: Pick<Plan, 'id' | 'maxActiveListings' | 'durationDays' | 'mode'> | null;
+  plan: Pick<Plan, 'id' | 'maxActiveListings' | 'durationDays' | 'mode' | 'active'> | null;
   used: number;
   remaining: number;
 }
@@ -18,7 +18,7 @@ export class AdvertiserEligibilityService {
     const [profile, used] = await Promise.all([
       this.prisma.advertiserProfile.findUnique({
         where: { userId },
-        select: { plan: { select: { id: true, maxActiveListings: true, durationDays: true, mode: true } } },
+        select: { plan: { select: { id: true, maxActiveListings: true, durationDays: true, mode: true, active: true } } },
       }),
       this.prisma.property.count({ where: { ownerId: userId, status: { in: [...QUOTA_STATUSES] } } }),
     ]);
