@@ -287,6 +287,26 @@ pnpm storage:check                                                  # sube, lee 
 - Documentos de identidad: son datos personales sensibles. Antes de producción, revise la región de datos de su plan de Cloudinary o use un almacenamiento en Suiza/UE para los privados.
 - El frontend debe permitir imágenes de `res.cloudinary.com` si usa `next/image` (`images.remotePatterns`).
 
+## Cuenta: exportación y eliminación (nLPD / RGPD)
+
+- `GET /users/me/export`: descarga en JSON todos los datos de la cuenta (perfil, anunciante, anuncios con sus archivos, favoritos, notificaciones y sesiones). Nunca incluye secretos. Los documentos privados aparecen sin enlace.
+- `DELETE /users/me { password }`: elimina la cuenta y, en cascada, anuncios, fotos, vídeos, documentos, favoritos, notificaciones y sesiones, y borra los archivos del almacenamiento. Pide la contraseña y comprueba el origen. Un administrador no puede borrarse desde aquí (403 `admin_account`).
+
+## Subida directa de vídeos
+
+Con `STORAGE_DRIVER=cloudinary`, los vídeos (hasta 100 MB) no pasan por la memoria de la API:
+
+1. `POST /advertiser/properties/{id}/media/direct-upload { fileName, mimeType, size }` comprueba las reglas (anuncio editable, máximo 3 vídeos, tipo y tamaño) y devuelve `upload: { url, fields, expiresAt }` y un `uploadToken`.
+2. El navegador envía el archivo como `multipart/form-data` a `upload.url` con todos los `fields` y el campo `file`. La firma fija el destino, los formatos y prohíbe sobrescribir: cualquier cambio da «Invalid Signature».
+3. `POST /advertiser/properties/{id}/media/direct-upload/complete { uploadToken }` comprueba el tamaño y el formato **reales** en Cloudinary (si no cumplen, lo borra) y añade el vídeo al anuncio.
+
+Con almacenamiento local, el paso 1 responde 409 `direct_upload_unavailable` y el cliente usa la subida normal (`POST …/media`). Las fotos siempre van por la API, que las convierte a WebP.
+
+## Monitorización y CI
+
+- **Errores**: con `SENTRY_DSN` se envían a Sentry los errores 5xx y los fallos no controlados, sin datos personales. Sin la variable no se envía nada.
+- **CI** (`.github/workflows/ci.yml`): en cada push y pull request ejecuta tipos, pruebas unitarias, e2e (contra un PostgreSQL desechable), compilación y auditoría. En Render active *Auto-Deploy: After CI Checks Pass* para no desplegar con CI en rojo.
+
 ## IP real del cliente detrás de proxies
 
 En producción la API confía en `TRUST_PROXY_HOPS` proxies propios (Express `trust proxy`) para obtener la IP del cliente desde `X-Forwarded-For`. Esa IP alimenta el límite de peticiones (p. ej. 10 intentos de login por minuto) y los registros de seguridad.

@@ -221,7 +221,55 @@
         ]
       }
     },
+    "/api/v1/users/me/export": {
+      "get": {
+        "operationId": "AccountController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Documento JSON descargable (`nido-datos-AAAA-MM-DD.json`)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Exporta en JSON todos los datos de la cuenta (derecho de acceso). Sin secretos.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/api/v1/users/me": {
+      "delete": {
+        "operationId": "AccountController_delete",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Elimina la cuenta y todos sus datos y archivos. Pide la contraseña. 403 admin_account para administradores.",
+        "tags": [
+          "users"
+        ]
+      },
       "get": {
         "operationId": "UsersController_getMe",
         "parameters": [],
@@ -1388,6 +1436,99 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "advertiser-properties"
+        ]
+      }
+    },
+    "/api/v1/advertiser/properties/{id}/media/direct-upload": {
+      "post": {
+        "description": "El navegador envía el archivo como multipart/form-data a `upload.url` con todos los `upload.fields` y el campo `file`; después confirma con POST :id/media/direct-upload/complete { uploadToken }.",
+        "operationId": "MyPropertiesController_startDirectUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartDirectUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Vídeos: pide una subida directa al proveedor (sin pasar por la API). 409 direct_upload_unavailable con almacenamiento local.",
+        "tags": [
+          "advertiser-properties"
+        ]
+      }
+    },
+    "/api/v1/advertiser/properties/{id}/media/direct-upload/complete": {
+      "post": {
+        "operationId": "MyPropertiesController_completeDirectUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteDirectUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirma una subida directa: comprueba tamaño y formato reales y añade el vídeo al anuncio.",
         "tags": [
           "advertiser-properties"
         ]
@@ -2972,6 +3113,20 @@
           "newPassword"
         ]
       },
+      "DeleteAccountDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Contraseña actual, para confirmar la eliminación."
+          }
+        },
+        "required": [
+          "password"
+        ]
+      },
       "UpdateMeDto": {
         "type": "object",
         "properties": {
@@ -3361,6 +3516,48 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "StartDirectUploadDto": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "example": "recorrido.mp4"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "video/mp4",
+              "video/webm",
+              "video/quicktime"
+            ]
+          },
+          "size": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Tamaño en bytes (máx. 100 MB)."
+          }
+        },
+        "required": [
+          "fileName",
+          "mimeType",
+          "size"
+        ]
+      },
+      "CompleteDirectUploadDto": {
+        "type": "object",
+        "properties": {
+          "uploadToken": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "uploadToken"
         ]
       },
       "ReorderMediaContractDto": {
