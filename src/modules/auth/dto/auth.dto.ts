@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { RegisterIntent } from '../../../generated/prisma/client';
+import { E164, NormalizePhone } from '../../../common/utils/phone';
 import { Trim } from '../../../common/utils/transformers';
 import { API_LOCALES, UserDto, type ApiLocale } from '../../users/user.mapper';
 
@@ -51,6 +52,13 @@ export class RegisterDto {
   @IsOptional()
   @IsIn(API_LOCALES)
   language?: ApiLocale;
+
+  @ApiPropertyOptional({ example: '+41 79 123 45 67', nullable: true, description: 'Opcional. Se guarda en E.164 (+41791234567); sin prefijo se asume Suiza.' })
+  @NormalizePhone()
+  @IsOptional()
+  @IsString()
+  @Matches(E164, { message: 'phone debe ser un teléfono internacional, p. ej. +41 79 123 45 67' })
+  phone?: string | null;
 }
 
 export class LoginDto {

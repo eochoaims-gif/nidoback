@@ -24,7 +24,7 @@ export class AccountService {
   async export(userId: string): Promise<Record<string, unknown>> {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { id: true, email: true, name: true, role: true, intent: true, region: true, language: true, createdAt: true, updatedAt: true },
+      select: { id: true, email: true, name: true, role: true, intent: true, region: true, language: true, phone: true, createdAt: true, updatedAt: true },
     });
     const [advertiser, properties, favorites, notifications, sessions, files] = await Promise.all([
       this.prisma.advertiserProfile.findUnique({

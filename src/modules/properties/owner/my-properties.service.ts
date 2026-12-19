@@ -1,4 +1,6 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { DomainEvents, PropertySubmittedEvent } from '../../../common/events/domain-events';
 import { MediaKind, Prisma, PropertyStatus, type StoredFile } from '../../../generated/prisma/client';
 import { paginate, type Paginated } from '../../../common/dto/pagination.dto';
 import { createSlug } from '../../../common/utils/slug';
@@ -34,6 +36,7 @@ export class MyPropertiesService {
     private readonly mapper: PropertyMapper,
     private readonly files: FilesService,
     private readonly eligibility: AdvertiserEligibilityService,
+    private readonly events: EventEmitter2,
   ) {}
 
   async list(ownerId: string, query: MyPropertiesQueryDto): Promise<Paginated<AdvertiserPropertyDto>> {
@@ -176,6 +179,9 @@ export class MyPropertiesService {
     }
 
     const updated = await this.prisma.property.update({ where: { id }, data, include: propertyInclude });
+    if (status === PropertyStatus.in_review) {
+      this.events.emit(DomainEvents.PropertySubmitted, new PropertySubmittedEvent(updated.id, ownerId, updated.title));
+    }
     return this.mapper.toAdvertiser(updated);
   }
 

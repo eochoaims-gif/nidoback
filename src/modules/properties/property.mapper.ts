@@ -14,7 +14,7 @@ export const advertiserMediaPath = (propertyId: string, mediaId: string) =>
 
 export const propertyInclude = {
   media: { include: { file: true }, orderBy: [{ kind: 'asc' }, { position: 'asc' }] },
-  owner: { select: { advertiser: { select: { kind: true, companyName: true } } } },
+  owner: { select: { phone: true, advertiser: { select: { kind: true, companyName: true } } } },
   virtualTour: { select: { id: true } },
 } satisfies Prisma.PropertyInclude;
 
@@ -238,7 +238,7 @@ export class PropertyMapper {
         name: property.contactName,
         role: advertiser?.companyName || '',
         email: property.contactEmail,
-        phone: property.contactPhone || null,
+        phone: contactPhone(property),
         whatsapp: property.whatsappPhone || null,
       },
       publishedAt: property.publishedAt?.toISOString() ?? null,
@@ -312,7 +312,7 @@ export class PropertyMapper {
         useAccountContact: property.useRegistrationContact,
         name: property.contactName,
         email: property.contactEmail,
-        phone: property.contactPhone || null,
+        phone: contactPhone(property),
         whatsapp: property.whatsappPhone || null,
       },
       slug: property.slug,
@@ -400,4 +400,13 @@ export class PropertyMapper {
 function primaryPrice(property: { operation: Operation; salePrice: number | null; rentPrice: number | null }): number {
   if (property.operation === Operation.arriendo) return property.rentPrice ?? 0;
   return property.salePrice ?? property.rentPrice ?? 0;
+}
+
+/**
+ * Con «usar datos de la cuenta», el teléfono de contacto es el de la cuenta (si lo tiene); si no, el propio
+ * del anuncio. Nunca se modifica el teléfono de la cuenta desde el anuncio.
+ */
+function contactPhone(property: { useRegistrationContact: boolean; contactPhone: string; owner?: { phone?: string | null } | null }): string | null {
+  if (property.useRegistrationContact && property.owner?.phone) return property.owner.phone;
+  return property.contactPhone || null;
 }

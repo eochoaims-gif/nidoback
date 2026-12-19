@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { E164, NormalizePhone } from '../../../common/utils/phone';
 import { Trim } from '../../../common/utils/transformers';
 import { API_LOCALES, type ApiLocale } from '../user.mapper';
 
@@ -23,6 +24,13 @@ export class UpdateMeDto {
   @IsOptional()
   @IsIn(API_LOCALES)
   language?: ApiLocale;
+
+  @ApiPropertyOptional({ example: '+41 79 123 45 67', nullable: true, description: 'E.164; null o "" lo elimina.' })
+  @NormalizePhone()
+  @IsOptional()
+  @IsString()
+  @Matches(E164, { message: 'phone debe ser un teléfono internacional, p. ej. +41 79 123 45 67' })
+  phone?: string | null;
 }
 
 export class ChangePasswordDto {

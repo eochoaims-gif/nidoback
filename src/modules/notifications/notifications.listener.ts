@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { NotificationType } from '../../generated/prisma/client';
 import {
-  DomainEvents, PropertyExpiringEvent, PropertyReviewedEvent, VerificationReviewedEvent,
+  DomainEvents, PropertyExpiringEvent, PropertyReviewedEvent, PropertySubmittedEvent, VerificationReviewedEvent,
 } from '../../common/events/domain-events';
 import { NotificationsService } from './notifications.service';
 
@@ -19,7 +19,7 @@ const VERIFICATION_TYPES: Record<VerificationReviewedEvent['decision'], Notifica
   suspend: NotificationType.verification_suspended,
 };
 
-/** Observer: transforma eventos de dominio en notificaciones del anunciante. */
+/** Observer: transforma eventos de dominio en notificaciones (del anunciante y, en envíos a revisión, de los administradores). */
 @Injectable()
 export class NotificationsListener {
   private readonly logger = new Logger(NotificationsListener.name);
@@ -34,6 +34,18 @@ export class NotificationsListener {
       this.notifications.create({
         userId: event.ownerId,
         type: PROPERTY_TYPES[event.decision],
+        propertyId: event.propertyId,
+        params: { propertyTitle: event.propertyTitle },
+      }),
+    );
+  }
+
+  /** Aviso a los administradores: hay un anuncio pendiente de revisar. */
+  @OnEvent(DomainEvents.PropertySubmitted, { async: true, suppressErrors: true })
+  async onPropertySubmitted(event: PropertySubmittedEvent): Promise<void> {
+    await this.safely(() =>
+      this.notifications.createForAdmins({
+        type: NotificationType.property_submitted,
         propertyId: event.propertyId,
         params: { propertyTitle: event.propertyTitle },
       }),

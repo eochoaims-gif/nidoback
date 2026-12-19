@@ -12,7 +12,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type AdminPropertyDto = OwnerPropertyDto & { owner: { id: string; email: string; name: string } };
 
-const adminInclude = { ...propertyInclude, owner: { select: { id: true, email: true, name: true, advertiser: { select: { kind: true, companyName: true } } } } } satisfies Prisma.PropertyInclude;
+const adminInclude = { ...propertyInclude, owner: { select: { id: true, email: true, name: true, phone: true, advertiser: { select: { kind: true, companyName: true } } } } } satisfies Prisma.PropertyInclude;
 
 /** Moderación de anuncios. Emite eventos que el módulo de notificaciones consume. */
 @Injectable()

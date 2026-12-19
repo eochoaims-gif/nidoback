@@ -50,6 +50,7 @@ export class AuthService {
         role: publishes ? Role.ADVERTISER : Role.USER,
         region: dto.region ?? '',
         language: fromApiLocale(dto.language ?? 'es'),
+        phone: dto.phone ?? null,
         // Equivale a `seedAdvertiserDemo`: preselecciona el tipo sin verificar identidad.
         advertiser: publishes && dto.profile
           ? {

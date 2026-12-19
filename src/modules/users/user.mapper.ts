@@ -21,6 +21,7 @@ export class UserDto {
   @ApiProperty({ enum: RegisterIntent }) intent!: RegisterIntent;
   @ApiProperty() region!: string;
   @ApiProperty({ enum: API_LOCALES }) language!: ApiLocale;
+  @ApiProperty({ type: String, nullable: true, example: '+41791234567' }) phone!: string | null;
   @ApiProperty() createdAt!: string;
 }
 
@@ -33,6 +34,7 @@ export function toUserDto(user: User): UserDto {
     intent: user.intent,
     region: user.region,
     language: toApiLocale(user.language),
+    phone: user.phone,
     createdAt: user.createdAt.toISOString(),
   };
 }

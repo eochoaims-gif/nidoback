@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, type Notification, type NotificationType } from '../../generated/prisma/client';
+import { Prisma, Role, type Notification, type NotificationType } from '../../generated/prisma/client';
 import { paginate, type Paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -26,6 +26,21 @@ export class NotificationsService {
         params: input.params ?? Prisma.JsonNull,
       },
     });
+  }
+
+  /** Crea la misma notificación para cada administrador. Devuelve cuántas se crearon. */
+  async createForAdmins(input: Omit<CreateNotificationInput, 'userId'>): Promise<number> {
+    const admins = await this.prisma.user.findMany({ where: { role: Role.ADMIN }, select: { id: true } });
+    if (!admins.length) return 0;
+    const { count } = await this.prisma.notification.createMany({
+      data: admins.map((admin) => ({
+        userId: admin.id,
+        type: input.type,
+        propertyId: input.propertyId,
+        params: input.params ?? Prisma.JsonNull,
+      })),
+    });
+    return count;
   }
 
   async list(userId: string, query: NotificationsQueryDto): Promise<Paginated<NotificationDto>> {

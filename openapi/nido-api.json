@@ -2952,6 +2952,12 @@
             ],
             "type": "string",
             "default": "es"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "+41 79 123 45 67",
+            "description": "Opcional. Se guarda en E.164 (+41791234567); sin prefijo se asume Suiza."
           }
         },
         "required": [
@@ -3001,6 +3007,11 @@
               "fr"
             ]
           },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "+41791234567"
+          },
           "createdAt": {
             "type": "string"
           }
@@ -3013,6 +3024,7 @@
           "intent",
           "region",
           "language",
+          "phone",
           "createdAt"
         ]
       },
@@ -3147,6 +3159,12 @@
               "fr"
             ],
             "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "+41 79 123 45 67",
+            "description": "E.164; null o \"\" lo elimina."
           }
         }
       },

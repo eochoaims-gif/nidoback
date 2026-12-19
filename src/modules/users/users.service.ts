@@ -20,6 +20,8 @@ export class UsersService {
         name: dto.name,
         region: dto.region,
         language: dto.language ? fromApiLocale(dto.language) : undefined,
+        // undefined = no cambia; null (o "") = lo elimina.
+        phone: dto.phone,
       },
     });
     return toUserDto(user);

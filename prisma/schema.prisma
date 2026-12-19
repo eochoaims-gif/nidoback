@@ -45,6 +45,8 @@ model User {
   intent           RegisterIntent @default(buscar)
   region           String         @default("")
   language         Locale         @default(es)
+  /// Teléfono opcional en formato E.164 (+41791234567). Se usa como contacto de los anuncios con «usar datos de la cuenta».
+  phone            String?
   /// Se incrementa al cambiar o restablecer la contraseña: invalida al instante los access tokens emitidos antes.
   tokenVersion     Int            @default(0)
   /// Intentos fallidos de inicio de sesión seguidos (se reinicia al acertar).
@@ -376,6 +378,7 @@ model VirtualTour {
 // ───────────────────────────── Notificaciones ─────────────────────────────
 
 enum NotificationType {
+  property_submitted
   property_accepted
   property_rejected
   property_changes_requested
