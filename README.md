@@ -316,6 +316,17 @@ En producción la API confía en `TRUST_PROXY_HOPS` proxies propios (Express `tr
 
 Calibración: inicie sesión a través del frontend y compruebe la columna `ip` del último `RefreshToken`. Debe ser la IP pública del navegador, no una `10.x`/`172.x` ni la del servidor del frontend. Suba el valor de uno en uno y repita; después confirme que un `X-Forwarded-For` falso enviado por el cliente no aparece como IP.
 
+Valor actual: **4**, porque las peticiones pasan por cuatro proxies (cada salto, medido el 19/12/2026, es la IP que se registraba con el valor anterior):
+
+| Valor | IP registrada |
+|---|---|
+| 1 | Red interna de Render (`10.x`) |
+| 2 | Cloudflare, delante de Render |
+| 3 | Servidor del frontend en SiteGround (Google Cloud) |
+| **4** | **IP pública del navegador** |
+
+Prueba de falsificación: 12 intentos de login con un `X-Forwarded-For` distinto en cada uno reciben 429 a partir del 11.º; el límite se aplica a la IP real, no a la declarada. Si cambia el alojamiento del frontend o se quita el proxy `/api/v1`, vuelva a calibrar.
+
 ## Pruebas e2e
 
 Arrancan la API completa en memoria (mismos guards, filtros, pipes, cabeceras y límites que en producción, vía `configureApp`) y la recorren con peticiones HTTP reales (`supertest`) contra PostgreSQL.
