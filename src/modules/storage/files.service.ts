@@ -89,7 +89,14 @@ export class FilesService {
 
   /** Borra solo los archivos físicos (los registros ya se eliminaron en cascada). */
   async purgeStorage(files: Pick<StoredFile, 'storageKey' | 'visibility'>[]): Promise<void> {
-    await Promise.all(files.map((file) => this.storage.delete(file.storageKey, file.visibility).catch(() => undefined)));
+    // Un fallo del proveedor no deshace el borrado del anuncio, pero queda registrado para limpiar el archivo huérfano.
+    await Promise.all(
+      files.map((file) =>
+        this.storage.delete(file.storageKey, file.visibility).catch((error: unknown) => {
+          this.logger.warn(`No se pudo borrar ${file.storageKey}: ${String(error)}`);
+        }),
+      ),
+    );
   }
 
   open(file: Pick<StoredFile, 'storageKey' | 'visibility'>): Promise<Readable> {

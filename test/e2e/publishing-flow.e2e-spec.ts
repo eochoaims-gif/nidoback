@@ -168,6 +168,26 @@ describe('Del registro del anunciante al catálogo público (e2e)', () => {
     await expectStatus(api.patch('/admin/plans/starter').set(adminAuth).send({ active: true }), 200);
   });
 
+  it('al borrar un anuncio se eliminan sus fotos del almacenamiento', async () => {
+    const api = client(t);
+    const advertiser = await verifiedAdvertiser(t, admin, 'starter');
+    const auth = bearer(advertiser.accessToken);
+    const created = await expectStatus(api.post('/advertiser/properties').set(auth).send(completeListing({ title: 'Se borrará' })), 201);
+    const id = created.body.id as string;
+    const keys: string[] = [];
+    for (const name of ['a.png', 'b.png']) {
+      const upload = await expectStatus(api.post(`/advertiser/properties/${id}/media`).set(auth).field('kind', 'image').attach('file', PNG_1PX, { filename: name, contentType: 'image/png' }), 201);
+      keys.push(new URL(upload.body.url).pathname.replace(/^\/media\//, ''));
+    }
+    const stored = await t.prisma.storedFile.findMany({ where: { storageKey: { in: keys } } });
+    expect(stored).toHaveLength(2);
+    for (const key of keys) expect((await request(t.http).get(`/media/${key}`)).status).toBe(200);
+
+    await expectStatus(api.delete(`/advertiser/properties/${id}`).set(auth), 204);
+    expect(await t.prisma.storedFile.count({ where: { storageKey: { in: keys } } })).toBe(0);
+    for (const key of keys) expect((await request(t.http).get(`/media/${key}`)).status).toBe(404);
+  });
+
   it('planes: precio anual solo en mensuales y orden de presentación', async () => {
     const api = client(t);
     const adminAuth = bearer(admin.accessToken);
