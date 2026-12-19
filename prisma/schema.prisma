@@ -47,6 +47,9 @@ model User {
   language         Locale         @default(es)
   /// Teléfono opcional en formato E.164 (+41791234567). Se usa como contacto de los anuncios con «usar datos de la cuenta».
   phone            String?
+  /// Bloqueo por un administrador: no puede iniciar sesión ni renovar la sesión.
+  blockedAt        DateTime?
+  blockedReason    String?
   /// Se incrementa al cambiar o restablecer la contraseña: invalida al instante los access tokens emitidos antes.
   tokenVersion     Int            @default(0)
   /// Intentos fallidos de inicio de sesión seguidos (se reinicia al acertar).
@@ -228,6 +231,11 @@ model Plan {
   active            Boolean  @default(true)
   featureKeys       String[]
   sortOrder         Int      @default(0)
+  /// Plan del catálogo inicial (private, starter, business, enterprise): no se puede borrar, solo archivar.
+  builtIn           Boolean  @default(false)
+  /// Textos por idioma { es: {name, description, features[]}, en?, "de-CH"?, fr? }.
+  /// null = el frontend usa sus claves de traducción (PricingPlans.<id>.*); obligatorio en planes creados por el admin.
+  content           Json?
   updatedAt         DateTime @updatedAt
 
   advertisers AdvertiserProfile[]

@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { AdvertiserKind, Prisma, RegisterIntent, Role, VerificationStatus, type User } from '../../generated/prisma/client';
 import type { RequestMeta } from '../../common/utils/request-meta';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -95,6 +95,11 @@ export class AuthService {
     if (user.failedLoginCount > 0 || user.lockedUntil) {
       await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
     }
+    // Solo con la contraseña correcta se informa del bloqueo (no revela qué cuentas existen).
+    if (user.blockedAt) {
+      this.security.record('login_while_blocked', { userId: user.id, ip: meta.ip });
+      throw accountBlocked();
+    }
     return this.createSession(user, meta);
   }
 
@@ -123,6 +128,10 @@ export class AuthService {
     if (!user) {
       await this.tokens.revokeAllForUser(userId);
       throw new UnauthorizedException({ code: 'INVALID_REFRESH_TOKEN', message: 'La sesión no es válida o ha expirado.' });
+    }
+    if (user.blockedAt) {
+      await this.tokens.revokeAllForUser(userId);
+      throw accountBlocked();
     }
     // El access token se firma con el rol actual: refrescar aplica cambios de rol al instante.
     return { body: await this.buildBody(user), refresh };
@@ -164,4 +173,8 @@ export class AuthService {
       user: toUserDto(user),
     };
   }
+}
+
+function accountBlocked(): ForbiddenException {
+  return new ForbiddenException({ code: 'ACCOUNT_BLOCKED', message: 'Esta cuenta está bloqueada. Contacte con el soporte.' });
 }

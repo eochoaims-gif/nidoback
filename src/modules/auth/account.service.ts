@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { Role } from '../../generated/prisma/client';
 import { SecurityEvents } from '../../common/security/security-events.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -88,10 +88,25 @@ export class AccountService {
     if (user.role === Role.ADMIN) {
       throw new ForbiddenException({ code: 'ADMIN_ACCOUNT', message: 'Una cuenta de administrador no puede eliminarse desde aquí.' });
     }
+    await this.erase(userId);
+    this.security.record('account_deleted', { userId });
+  }
+
+  /** Borrado por un administrador (sin contraseña del usuario). Nunca de otra cuenta de administrador. */
+  async deleteByAdmin(adminId: string, userId: string, reason: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Usuario no encontrado.' });
+    if (user.role === Role.ADMIN) {
+      throw new ForbiddenException({ code: 'ADMIN_ACCOUNT', message: 'Una cuenta de administrador no puede eliminarse desde aquí.' });
+    }
+    await this.erase(userId);
+    this.security.record('account_deleted_by_admin', { userId, detail: `admin=${adminId} reason=${reason}` });
+  }
+
+  private async erase(userId: string): Promise<void> {
     const files = await this.prisma.storedFile.findMany({ where: { ownerId: userId }, select: { storageKey: true, visibility: true } });
     // Todo lo demás se borra en cascada (ver relaciones `onDelete: Cascade` del esquema).
     await this.prisma.user.delete({ where: { id: userId } });
     await this.files.purgeStorage(files);
-    this.security.record('account_deleted', { userId });
   }
 }

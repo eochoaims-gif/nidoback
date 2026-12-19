@@ -34,9 +34,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   async validate(request: Request, payload: AccessTokenPayload): Promise<AuthenticatedUser> {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, email: true, role: true, tokenVersion: true },
+      select: { id: true, email: true, role: true, tokenVersion: true, blockedAt: true },
     });
-    if (!user || user.tokenVersion !== payload.ver) {
+    if (!user || user.tokenVersion !== payload.ver || user.blockedAt) {
       this.security.record('session_revoked_token', { userId: payload.sub, ip: request.ip, path: request.path });
       throw new UnauthorizedException({ code: 'SESSION_REVOKED', message: 'La sesión ya no es válida. Inicie sesión de nuevo.' });
     }

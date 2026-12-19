@@ -381,9 +381,71 @@
         "tags": [
           "admin"
         ]
+      },
+      "post": {
+        "operationId": "AdminPlansController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Crea un plan. 409 plan_id_taken si el id ya existe.",
+        "tags": [
+          "admin"
+        ]
       }
     },
     "/api/v1/admin/plans/{id}": {
+      "delete": {
+        "operationId": "AdminPlansController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Borra un plan sin anunciantes. 409 plan_builtin o plan_in_use { advertisers }: archívelo con PATCH { active: false }.",
+        "tags": [
+          "admin"
+        ]
+      },
       "patch": {
         "operationId": "AdminPlansController_update",
         "parameters": [
@@ -2860,6 +2922,222 @@
         ]
       }
     },
+    "/api/v1/admin/users": {
+      "get": {
+        "operationId": "AdminUsersController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 12,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Busca en nombre y correo.",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "ADVERTISER",
+                "ADMIN"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "blocked"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listado de cuentas (q busca en nombre y correo; status=active|blocked).",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/block": {
+      "post": {
+        "operationId": "AdminUsersController_block",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserActionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bloquea la cuenta: cierra sus sesiones y pausa sus anuncios publicados. 403 admin_account.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/unblock": {
+      "post": {
+        "operationId": "AdminUsersController_unblock",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserActionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Desbloquea la cuenta (los anuncios siguen pausados). 403 admin_account.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}": {
+      "delete": {
+        "operationId": "AdminUsersController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserActionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Elimina la cuenta y todos sus datos y archivos. 403 admin_account.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -3168,6 +3446,54 @@
           }
         }
       },
+      "PlanLocaleContentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "features": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120,
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "features"
+        ]
+      },
+      "PlanContentDto": {
+        "type": "object",
+        "properties": {
+          "es": {
+            "$ref": "#/components/schemas/PlanLocaleContentDto"
+          },
+          "en": {
+            "$ref": "#/components/schemas/PlanLocaleContentDto"
+          },
+          "de-CH": {
+            "$ref": "#/components/schemas/PlanLocaleContentDto"
+          },
+          "fr": {
+            "$ref": "#/components/schemas/PlanLocaleContentDto"
+          }
+        },
+        "required": [
+          "es"
+        ]
+      },
       "PlanDto": {
         "type": "object",
         "properties": {
@@ -3212,6 +3538,20 @@
           "sortOrder": {
             "type": "number",
             "description": "Orden de presentación (ascendente)."
+          },
+          "builtIn": {
+            "type": "boolean",
+            "description": "Plan del catálogo inicial: no se puede borrar, solo archivar (active=false)."
+          },
+          "content": {
+            "nullable": true,
+            "description": "null = usar las claves de traducción del frontend (PricingPlans.<id>.*).",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlanContentDto"
+              }
+            ]
           }
         },
         "required": [
@@ -3224,7 +3564,74 @@
           "featured",
           "active",
           "featureKeys",
-          "sortOrder"
+          "sortOrder",
+          "builtIn",
+          "content"
+        ]
+      },
+      "CreatePlanDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{2,30}$",
+            "example": "premium-plus",
+            "description": "Identificador (slug), inmutable: a-z, 0-9 y guiones; 3–31 caracteres."
+          },
+          "priceCHF": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "yearlyPriceCHF": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "maxActiveListings": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "mode": {
+            "enum": [
+              "one_time",
+              "monthly"
+            ],
+            "type": "string"
+          },
+          "durationDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 3650,
+            "description": "Obligatorio si mode=one_time (días de publicación)."
+          },
+          "featured": {
+            "type": "boolean",
+            "default": false
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Por defecto, después del último."
+          },
+          "content": {
+            "$ref": "#/components/schemas/PlanContentDto"
+          }
+        },
+        "required": [
+          "id",
+          "priceCHF",
+          "maxActiveListings",
+          "mode",
+          "content"
         ]
       },
       "UpdatePlanDto": {
@@ -3283,6 +3690,16 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1000
+          },
+          "content": {
+            "nullable": true,
+            "description": "null vuelve a las claves de traducción (solo planes builtIn).",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlanContentDto"
+              }
+            ]
           }
         }
       },
@@ -3898,6 +4315,107 @@
             "type": "boolean"
           }
         }
+      },
+      "AdminUserActionDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "AdminUserAdvertiserDto": {
+        "type": "object",
+        "properties": {
+          "verificationStatus": {
+            "enum": [
+              "not_started",
+              "draft",
+              "in_review",
+              "changes_requested",
+              "approved",
+              "rejected",
+              "suspended"
+            ],
+            "type": "string"
+          },
+          "planId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "verificationStatus",
+          "planId"
+        ]
+      },
+      "AdminUserDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "USER",
+              "ADVERTISER",
+              "ADMIN"
+            ],
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "blockedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fecha del bloqueo; null = activa."
+          },
+          "blockedReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "advertiser": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminUserAdvertiserDto"
+              }
+            ]
+          },
+          "propertiesCount": {
+            "type": "number",
+            "description": "Anuncios del usuario (todos los estados)."
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "role",
+          "phone",
+          "createdAt",
+          "blockedAt",
+          "blockedReason",
+          "advertiser",
+          "propertiesCount"
+        ]
       }
     }
   }

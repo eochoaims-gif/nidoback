@@ -12,7 +12,11 @@ export type SecurityEvent =
   | 'password_reset_completed'
   | 'password_reset_invalid_token'
   | 'access_forbidden'
-  | 'account_deleted';
+  | 'account_deleted'
+  | 'account_deleted_by_admin'
+  | 'account_blocked'
+  | 'account_unblocked'
+  | 'login_while_blocked';
 
 export interface SecurityEventContext {
   userId?: string;

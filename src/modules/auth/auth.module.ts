@@ -33,6 +33,6 @@ import { TokenService } from './token.service';
   ],
   controllers: [AuthController, AccountController],
   providers: [AuthService, AccountService, TokenService, PasswordHasher, PasswordResetService, JwtStrategy],
-  exports: [TokenService, PasswordHasher],
+  exports: [TokenService, PasswordHasher, AccountService],
 })
 export class AuthModule {}
