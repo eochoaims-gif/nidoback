@@ -11,12 +11,14 @@ import { Roles } from '../../../common/decorators/roles.decorator';
 import type { Paginated } from '../../../common/dto/pagination.dto';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user';
 import { toAttachment } from '../../storage/file-response';
+import type { DirectUploadDto } from '../../storage/files.service';
 import { MAX_UPLOAD_BYTES } from '../../storage/upload-policies';
 import type { AdvertiserPropertyDto, PropertyMediaDto } from '../property.mapper';
 import { UpsertVirtualTourDto } from '../tours/dto/virtual-tour.dto';
 import { VirtualToursService, type VirtualTourDto } from '../tours/virtual-tours.service';
 import { ChangeStatusDto, MyPropertiesQueryDto } from './dto/property-input.dto';
 import { AdvertiserPropertyInputDto, ReorderMediaContractDto, UploadMediaBodyDto } from './dto/advertiser-property-input.dto';
+import { CompleteDirectUploadDto, StartDirectUploadDto } from './dto/direct-upload.dto';
 import { MyPropertiesService, type OwnerSummaryDto } from './my-properties.service';
 import { ParsePropertyIdPipe } from '../../../common/pipes/parse-property-id.pipe';
 
@@ -114,6 +116,31 @@ export class MyPropertiesController {
     const kind = body.kind ?? query.kind;
     if (!kind) throw new BadRequestException({ code: 'MEDIA_KIND_REQUIRED', message: 'Indique el tipo de archivo (kind).' });
     return this.properties.addMedia(user.id, id, kind, file);
+  }
+
+  @Post(':id/media/direct-upload')
+  @ApiOperation({
+    summary: 'Vídeos: pide una subida directa al proveedor (sin pasar por la API). 409 direct_upload_unavailable con almacenamiento local.',
+    description:
+      'El navegador envía el archivo como multipart/form-data a `upload.url` con todos los `upload.fields` y el campo `file`; ' +
+      'después confirma con POST :id/media/direct-upload/complete { uploadToken }.',
+  })
+  startDirectUpload(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParsePropertyIdPipe) id: string,
+    @Body() dto: StartDirectUploadDto,
+  ): Promise<DirectUploadDto> {
+    return this.properties.startDirectUpload(user.id, id, dto);
+  }
+
+  @Post(':id/media/direct-upload/complete')
+  @ApiOperation({ summary: 'Confirma una subida directa: comprueba tamaño y formato reales y añade el vídeo al anuncio.' })
+  completeDirectUpload(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParsePropertyIdPipe) id: string,
+    @Body() dto: CompleteDirectUploadDto,
+  ): Promise<PropertyMediaDto> {
+    return this.properties.completeDirectUpload(user.id, id, dto.uploadToken);
   }
 
   @Put(':id/media/order')

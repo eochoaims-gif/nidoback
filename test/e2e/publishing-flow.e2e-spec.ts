@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { bearer, client, errorCode, errorReason, PNG_1PX, register, type Session } from './support/api';
 import { adminSession, completeListing, expectStatus, listingInReview, publishedListing, verifiedAdvertiser } from './support/flows';
+import { PropertyExpirationScheduler } from '../../src/modules/properties/property-expiration.scheduler';
 import { createAdmin, createTestApp, resetDatabase, type TestApp } from './support/test-app';
 
 describe('Del registro del anunciante al catálogo público (e2e)', () => {
@@ -168,6 +169,40 @@ describe('Del registro del anunciante al catálogo público (e2e)', () => {
     await expectStatus(api.patch('/admin/plans/starter').set(adminAuth).send({ active: true }), 200);
   });
 
+  it('plan particular: avisa 7 días antes de caducar (una sola vez) y después lo retira del catálogo', async () => {
+    const api = client(t);
+    const advertiser = await verifiedAdvertiser(t, admin, 'private');
+    const { id, slug } = await publishedListing(t, advertiser, admin);
+    const scheduler = t.app.get(PropertyExpirationScheduler);
+    const expiresAt = (await t.prisma.property.findUniqueOrThrow({ where: { id } })).expiresAt!;
+    // Plan particular: 60 días desde la aprobación.
+    expect(Math.round((expiresAt.getTime() - Date.now()) / 86_400_000)).toBe(60);
+
+    const notices = () => t.prisma.notification.count({ where: { userId: advertiser.userId, type: 'property_expiring', propertyId: id } });
+    const waitForNotices = async (expected: number) => {
+      for (let i = 0; i < 50 && (await notices()) !== expected; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+      return notices();
+    };
+
+    // 10 días antes: todavía no avisa.
+    await scheduler.run(new Date(expiresAt.getTime() - 10 * 86_400_000));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(await notices()).toBe(0);
+    // 3 días antes: avisa una vez, aunque la tarea se ejecute de nuevo.
+    await scheduler.run(new Date(expiresAt.getTime() - 3 * 86_400_000));
+    expect(await waitForNotices(1)).toBe(1);
+    await scheduler.run(new Date(expiresAt.getTime() - 2 * 86_400_000));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(await notices()).toBe(1);
+    const inbox = await expectStatus(api.get('/me/notifications').set(bearer(advertiser.accessToken)), 200);
+    expect(JSON.stringify(inbox.body)).toContain('property_expiring');
+
+    // Al caducar pasa a `expired` y deja de verse en el catálogo.
+    await scheduler.run(new Date(expiresAt.getTime() + 1000));
+    expect((await t.prisma.property.findUniqueOrThrow({ where: { id } })).status).toBe('expired');
+    expect((await api.get(`/properties/${slug}`)).status).toBe(404);
+  });
+
   it('al borrar un anuncio se eliminan sus fotos del almacenamiento', async () => {
     const api = client(t);
     const advertiser = await verifiedAdvertiser(t, admin, 'starter');
@@ -186,6 +221,23 @@ describe('Del registro del anunciante al catálogo público (e2e)', () => {
     await expectStatus(api.delete(`/advertiser/properties/${id}`).set(auth), 204);
     expect(await t.prisma.storedFile.count({ where: { storageKey: { in: keys } } })).toBe(0);
     for (const key of keys) expect((await request(t.http).get(`/media/${key}`)).status).toBe(404);
+  });
+
+  it('subida directa de vídeos: con almacenamiento local responde que no está disponible', async () => {
+    const api = client(t);
+    const advertiser = await verifiedAdvertiser(t, admin, 'starter');
+    const auth = bearer(advertiser.accessToken);
+    const created = await expectStatus(api.post('/advertiser/properties').set(auth).send(completeListing({ title: 'Con vídeo' })), 201);
+    const id = created.body.id as string;
+
+    const res = await api.post(`/advertiser/properties/${id}/media/direct-upload`).set(auth).send({ fileName: 'tour.mp4', mimeType: 'video/mp4', size: 1000 });
+    expect(res.status).toBe(409);
+    expect(errorReason(res) ?? errorCode(res)).toBe('direct_upload_unavailable');
+    // Validación de lo declarado y de la propiedad.
+    expect((await api.post(`/advertiser/properties/${id}/media/direct-upload`).set(auth).send({ fileName: 'x.png', mimeType: 'image/png', size: 1 })).status).toBe(400);
+    const other = await verifiedAdvertiser(t, admin, 'starter');
+    expect((await api.post(`/advertiser/properties/${id}/media/direct-upload`).set(bearer(other.accessToken)).send({ fileName: 'tour.mp4', mimeType: 'video/mp4', size: 1000 })).status).toBe(404);
+    expect((await api.post(`/advertiser/properties/${id}/media/direct-upload/complete`).set(auth).send({ uploadToken: 'falso.falso.falso' })).status).toBe(400);
   });
 
   it('planes: precio anual solo en mensuales y orden de presentación', async () => {

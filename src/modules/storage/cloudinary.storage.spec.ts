@@ -3,6 +3,7 @@ import { FileVisibility } from '../../generated/prisma/client';
 
 const uploads: Array<{ options: Record<string, unknown>; data: Buffer }> = [];
 const destroy = jest.fn().mockResolvedValue({ result: 'ok' });
+const resource = jest.fn();
 jest.mock('cloudinary', () => {
   const actual = jest.requireActual('cloudinary');
   return {
@@ -10,6 +11,7 @@ jest.mock('cloudinary', () => {
       config: actual.v2.config,
       url: actual.v2.url,
       utils: actual.v2.utils,
+      api: { resource: (...args: unknown[]) => resource(...args) },
       uploader: {
         upload_stream: (options: Record<string, unknown>, callback: (error?: { message: string }) => void) => ({
           end: (data: Buffer) => {
@@ -77,5 +79,26 @@ describe('CloudinaryStorage', () => {
   it('borra con el mismo tipo de entrega e invalida la caché de la CDN', async () => {
     await storage.delete('advertisers/documents/c.pdf', FileVisibility.private);
     expect(destroy).toHaveBeenCalledWith('nido-test/advertisers/documents/c.pdf', { resource_type: 'raw', type: 'authenticated', invalidate: true });
+  });
+
+  it('firma una subida directa que fija destino, formatos y prohíbe sobrescribir', () => {
+    const ticket = storage.createDirectUpload('properties/videos/v.mp4', FileVisibility.public, ['mp4', 'webm', 'mov']);
+    expect(ticket.url).toBe('https://api.cloudinary.com/v1_1/demo-cloud/video/upload');
+    expect(ticket.fields).toMatchObject({ public_id: 'nido-test/properties/videos/v', type: 'upload', overwrite: 'false', allowed_formats: 'mp4,webm,mov', api_key: '123' });
+    expect(ticket.fields).not.toHaveProperty('api_secret');
+    expect(JSON.stringify(ticket)).not.toContain('secreto');
+    // La firma corresponde exactamente a esos parámetros (Cloudinary rechaza cualquier cambio).
+    const { api_key: _key, signature, ...signed } = ticket.fields;
+    const { v2 } = jest.requireActual('cloudinary');
+    expect(signature).toBe(v2.utils.api_sign_request(signed, 'secreto'));
+    expect(Date.parse(ticket.expiresAt) - Date.now()).toBeGreaterThan(3500_000);
+  });
+
+  it('inspecciona el archivo real subido y devuelve null si no existe', async () => {
+    resource.mockResolvedValueOnce({ bytes: 1234, format: 'MP4' });
+    await expect(storage.inspect('properties/videos/v.mp4', FileVisibility.public)).resolves.toEqual({ bytes: 1234, format: 'mp4' });
+    expect(resource).toHaveBeenCalledWith('nido-test/properties/videos/v', { resource_type: 'video', type: 'upload' });
+    resource.mockRejectedValueOnce({ error: { http_code: 404 } });
+    await expect(storage.inspect('properties/videos/x.mp4', FileVisibility.public)).resolves.toBeNull();
   });
 });

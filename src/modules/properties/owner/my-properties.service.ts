@@ -3,7 +3,7 @@ import { MediaKind, Prisma, PropertyStatus, type StoredFile } from '../../../gen
 import { paginate, type Paginated } from '../../../common/dto/pagination.dto';
 import { createSlug } from '../../../common/utils/slug';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { FilesService } from '../../storage/files.service';
+import { FilesService, type DirectUploadDto, type DirectUploadRequest } from '../../storage/files.service';
 import { UploadPolicies, type UploadPolicy } from '../../storage/upload-policies';
 import { AdvertiserEligibilityService, type ListingQuota } from '../advertiser-eligibility.service';
 import { PropertyStatusMachine } from '../domain/property-status.machine';
@@ -182,13 +182,39 @@ export class MyPropertiesService {
   // ───────── Medios ─────────
 
   async addMedia(ownerId: string, id: string, kind: MediaKind, upload: Express.Multer.File | undefined): Promise<PropertyMediaDto> {
+    const count = await this.assertCanAddMedia(ownerId, id, kind);
+    const file = await this.files.store(ownerId, upload, MEDIA_POLICIES[kind]);
+    return this.attachMedia(ownerId, id, kind, count, file);
+  }
+
+  /**
+   * Vídeos grandes: el navegador los sube directamente al proveedor (Cloudinary) con una firma de un solo
+   * uso, sin pasar por la memoria de la API. Mismas reglas que la subida normal (estado editable, máximo
+   * por anuncio, tipos y tamaño), que se comprueban al pedir la firma y otra vez al confirmar.
+   */
+  async startDirectUpload(ownerId: string, id: string, declared: DirectUploadRequest): Promise<DirectUploadDto> {
+    await this.assertCanAddMedia(ownerId, id, MediaKind.video);
+    return this.files.createDirectUpload(ownerId, MEDIA_POLICIES.video, declared, directUploadContext(id));
+  }
+
+  async completeDirectUpload(ownerId: string, id: string, uploadToken: string): Promise<PropertyMediaDto> {
+    const count = await this.assertCanAddMedia(ownerId, id, MediaKind.video);
+    const file = await this.files.completeDirectUpload(ownerId, MEDIA_POLICIES.video, uploadToken, directUploadContext(id));
+    return this.attachMedia(ownerId, id, MediaKind.video, count, file);
+  }
+
+  /** Devuelve cuántos archivos de ese tipo tiene ya el anuncio. */
+  private async assertCanAddMedia(ownerId: string, id: string, kind: MediaKind): Promise<number> {
     const property = await this.load(ownerId, id);
     this.assertEditable(property);
     const count = property.media.filter((media) => media.kind === kind).length;
     if (count >= MEDIA_LIMITS[kind]) {
       throw new UnprocessableEntityException({ code: 'MEDIA_LIMIT_REACHED', message: `Máximo ${MEDIA_LIMITS[kind]} archivos de tipo ${kind}.` });
     }
-    const file = await this.files.store(ownerId, upload, MEDIA_POLICIES[kind]);
+    return count;
+  }
+
+  private async attachMedia(ownerId: string, id: string, kind: MediaKind, count: number, file: StoredFile): Promise<PropertyMediaDto> {
     try {
       const media = await this.prisma.propertyMedia.create({ data: { propertyId: id, kind, position: count, fileId: file.id } });
       await this.prisma.property.update({ where: { id }, data: { updatedAt: new Date() } });
@@ -258,4 +284,9 @@ export class MyPropertiesService {
       items.map((item, position) => this.prisma.propertyMedia.update({ where: { id: item.id }, data: { position } })),
     );
   }
+}
+
+/** El token de subida solo sirve para los vídeos de este anuncio. */
+function directUploadContext(propertyId: string): string {
+  return `property:${propertyId}:video`;
 }

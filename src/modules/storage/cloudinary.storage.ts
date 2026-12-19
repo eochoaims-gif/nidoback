@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { FileVisibility } from '../../generated/prisma/client';
 import { cloudinaryCredentials, type EnvironmentVariables } from '../../config/env.validation';
-import { StorageProvider } from './storage.provider';
+import { StorageProvider, type DirectUploadTicket, type StoredObjectInfo } from './storage.provider';
 
 type ResourceType = 'image' | 'video' | 'raw';
 
@@ -68,6 +68,43 @@ export class CloudinaryStorage extends StorageProvider {
   async delete(key: string, visibility: FileVisibility): Promise<void> {
     const { publicId, resourceType } = this.locate(key);
     await cloudinary.uploader.destroy(publicId, { resource_type: resourceType, type: this.deliveryType(visibility), invalidate: true });
+  }
+
+  /**
+   * Firma una subida directa. La firma fija el public_id, el tipo de entrega, los formatos admitidos y
+   * prohíbe sobrescribir: el navegador no puede cambiar dónde ni qué sube. Válida 1 hora (Cloudinary).
+   */
+  override createDirectUpload(key: string, visibility: FileVisibility, allowedFormats: string[]): DirectUploadTicket {
+    const { publicId, resourceType } = this.locate(key);
+    const timestamp = Math.floor(Date.now() / 1000);
+    const params = {
+      public_id: publicId,
+      timestamp,
+      type: this.deliveryType(visibility),
+      overwrite: false,
+      allowed_formats: allowedFormats.join(','),
+    };
+    const { api_key: apiKey, api_secret: apiSecret, cloud_name: cloudName } = cloudinary.config();
+    const signature = cloudinary.utils.api_sign_request(params, apiSecret!);
+    return {
+      url: `https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`,
+      fields: { ...Object.fromEntries(Object.entries(params).map(([name, value]) => [name, String(value)])), api_key: apiKey!, signature },
+      expiresAt: new Date((timestamp + 3600) * 1000).toISOString(),
+    };
+  }
+
+  override async inspect(key: string, visibility: FileVisibility): Promise<StoredObjectInfo | null> {
+    const { publicId, resourceType } = this.locate(key);
+    try {
+      const resource = (await cloudinary.api.resource(publicId, { resource_type: resourceType, type: this.deliveryType(visibility) })) as {
+        bytes: number;
+        format: string;
+      };
+      return { bytes: resource.bytes, format: String(resource.format).toLowerCase() };
+    } catch (error) {
+      if ((error as { error?: { http_code?: number } })?.error?.http_code === 404) return null;
+      throw error;
+    }
   }
 
   publicUrl(key: string): string {
