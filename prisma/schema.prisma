@@ -56,6 +56,8 @@ model User {
   failedLoginCount Int            @default(0)
   /// Bloqueo temporal de la cuenta tras demasiados intentos fallidos.
   lockedUntil      DateTime?
+  /// Última vez que se le mostraron sus notificaciones: el resumen «desde su última visita» cuenta las posteriores.
+  notificationsSeenAt DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
@@ -65,6 +67,7 @@ model User {
   properties          Property[]
   favorites           Favorite[]
   notifications       Notification[]
+  pushSubscriptions   PushSubscription[]
   files               StoredFile[]
 }
 
@@ -407,12 +410,56 @@ model Notification {
   type       NotificationType
   params     Json?
   propertyId String?
+  /// Evento de dominio (OutboxEvent) que la originó: con `userId`, impide duplicados si el evento se reprocesa.
+  eventId    String?
   readAt     DateTime?
   archivedAt DateTime?
   deletedAt  DateTime?
+  /// Aviso que ya no requiere acción (p. ej. otro administrador ya revisó el anuncio).
+  resolvedAt DateTime?
   createdAt  DateTime         @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([eventId, userId])
   @@index([userId, deletedAt, createdAt])
+  @@index([type, propertyId, resolvedAt])
+}
+
+/// Transactional Outbox: los eventos de dominio se guardan en la misma transacción que el cambio
+/// que los produce y un relay los entrega después (al menos una vez, con reintentos).
+model OutboxEvent {
+  id          String    @id @default(uuid())
+  type        String
+  payload     Json
+  /// Evita encolar dos veces el mismo hecho (p. ej. el aviso de caducidad de una publicación).
+  dedupeKey   String?   @unique
+  occurredAt  DateTime  @default(now())
+  /// Momento a partir del cual puede (re)intentarse.
+  availableAt DateTime  @default(now())
+  /// Reclamado por una instancia hasta esta fecha (varias instancias no lo procesan a la vez).
+  lockedUntil DateTime?
+  attempts    Int       @default(0)
+  lastError   String?
+  processedAt DateTime?
+  /// Agotó los reintentos (dead letter): requiere revisión manual.
+  failedAt    DateTime?
+
+  @@index([processedAt, failedAt, availableAt])
+}
+
+/// Suscripción Web Push de un navegador (una por dispositivo y cuenta).
+model PushSubscription {
+  id         String    @id @default(uuid())
+  userId     String
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

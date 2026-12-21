@@ -1,5 +1,6 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsOptional } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
 import { NotificationType } from '../../generated/prisma/client';
 import { PageQueryDto } from '../../common/dto/pagination.dto';
 
@@ -44,4 +45,47 @@ export interface NotificationDto {
   createdAt: string;
   readAt: string | null;
   archivedAt: string | null;
+  /** Ya no requiere acción (p. ej. otro administrador revisó el anuncio). */
+  resolvedAt: string | null;
+}
+
+/** Resumen al iniciar sesión: cambios ocurridos desde la última vez que se le mostraron. */
+export interface NotificationsSummaryDto {
+  unreadCount: number;
+  /** Última visita registrada; `null` si nunca se registró. */
+  seenAt: string | null;
+  /** Sin leer creadas después de `seenAt` (todas las sin leer si `seenAt` es `null`). */
+  newSinceCount: number;
+  /** La más reciente de esas, para mostrar su texto. */
+  latest: NotificationDto | null;
+}
+
+/**
+ * Servicios de push admitidos (Chrome/Edge/Opera, Firefox, Safari y Windows). La API envía
+ * peticiones a `endpoint`: limitarlo evita que se use para llegar a otros hosts (SSRF).
+ */
+export const PUSH_ENDPOINT_PATTERN =
+  /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|web\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\/\S+$/i;
+
+export class PushKeysDto {
+  @ApiProperty() @IsString() @MaxLength(200) p256dh!: string;
+  @ApiProperty() @IsString() @MaxLength(100) auth!: string;
+}
+
+/** `PushSubscription.toJSON()` del navegador (sin `expirationTime`). */
+export class PushSubscriptionDto {
+  @ApiProperty({ description: 'URL del servicio de push del navegador.' })
+  @IsString()
+  @MaxLength(1000)
+  @Matches(PUSH_ENDPOINT_PATTERN, { message: 'endpoint no es un servicio de push admitido.' })
+  endpoint!: string;
+
+  @ApiProperty({ type: PushKeysDto })
+  @ValidateNested()
+  @Type(() => PushKeysDto)
+  keys!: PushKeysDto;
+}
+
+export class RemovePushSubscriptionDto {
+  @ApiProperty() @IsString() @MaxLength(1000) endpoint!: string;
 }

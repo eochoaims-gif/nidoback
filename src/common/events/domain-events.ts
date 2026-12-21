@@ -1,13 +1,18 @@
 import type { PropertyStatus, VerificationStatus } from '../../generated/prisma/client';
 
 /**
- * Eventos de dominio (patrón Observer con @nestjs/event-emitter).
- * Los módulos emisores no conocen a sus consumidores (p. ej., notificaciones).
+ * Eventos de dominio. Los módulos los guardan en el outbox (`OutboxService.enqueue`) dentro de
+ * la transacción del cambio; `OutboxRelay` los entrega después a los consumidores
+ * (`@OnEvent(tipo, { suppressErrors: false })`, que reciben `(payload, OutboxEventMeta)`).
+ * Los emisores no conocen a sus consumidores (p. ej., notificaciones).
+ *
+ * El payload se guarda como JSON: las fechas llegan a los consumidores como texto ISO.
  */
 export const DomainEvents = {
   PropertyReviewed: 'property.reviewed',
   PropertyExpiring: 'property.expiring',
   PropertySubmitted: 'property.submitted',
+  PropertyWithdrawn: 'property.withdrawn',
   VerificationReviewed: 'advertiser.verification.reviewed',
 } as const;
 
@@ -22,6 +27,14 @@ export class PropertySubmittedEvent {
   ) {}
 }
 
+/** El anunciante retira un anuncio de la revisión antes de que se decida. */
+export class PropertyWithdrawnEvent {
+  constructor(
+    readonly propertyId: string,
+    readonly ownerId: string,
+  ) {}
+}
+
 export class PropertyReviewedEvent {
   constructor(
     readonly propertyId: string,
@@ -29,6 +42,8 @@ export class PropertyReviewedEvent {
     readonly propertyTitle: string,
     readonly decision: PropertyReviewDecision,
     readonly status: PropertyStatus,
+    /** Comentario de administración al rechazar o pedir cambios. */
+    readonly note: string | null = null,
   ) {}
 }
 

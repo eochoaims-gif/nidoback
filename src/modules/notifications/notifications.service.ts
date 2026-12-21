@@ -1,46 +1,96 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, Role, type Notification, type NotificationType } from '../../generated/prisma/client';
+import { NotificationType, Prisma, Role, type Notification } from '../../generated/prisma/client';
 import { paginate, type Paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
-  CATEGORY_TYPES, categoryOf, type NotificationDto, type NotificationsQueryDto, type UpdateNotificationDto,
+  CATEGORY_TYPES, categoryOf, type NotificationDto, type NotificationsQueryDto, type NotificationsSummaryDto,
+  type UpdateNotificationDto,
 } from './notifications.dto';
 
-export interface CreateNotificationInput {
-  userId: string;
+/** Notificación originada por un evento del outbox: `eventId` la hace idempotente. */
+export interface EventNotificationInput {
+  eventId: string;
   type: NotificationType;
   propertyId?: string;
   params?: NotificationDto['params'];
 }
 
+/** Sin leer, no archivadas, no eliminadas: lo que cuenta el contador. */
+const UNREAD = { deletedAt: null, archivedAt: null, readAt: null } satisfies Prisma.NotificationWhereInput;
+
 @Injectable()
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(input: CreateNotificationInput): Promise<Notification> {
-    return this.prisma.notification.create({
-      data: {
-        userId: input.userId,
-        type: input.type,
-        propertyId: input.propertyId,
-        params: input.params ?? Prisma.JsonNull,
-      },
-    });
-  }
-
-  /** Crea la misma notificación para cada administrador. Devuelve cuántas se crearon. */
-  async createForAdmins(input: Omit<CreateNotificationInput, 'userId'>): Promise<number> {
-    const admins = await this.prisma.user.findMany({ where: { role: Role.ADMIN }, select: { id: true } });
-    if (!admins.length) return 0;
-    const { count } = await this.prisma.notification.createMany({
-      data: admins.map((admin) => ({
-        userId: admin.id,
+  /**
+   * Crea la notificación del evento para cada destinatario y devuelve SOLO las recién creadas:
+   * si el evento se reprocesa (entrega al menos una vez), no se duplica ni se vuelve a avisar.
+   */
+  createForEvent(userIds: string[], input: EventNotificationInput): Promise<Notification[]> {
+    if (!userIds.length) return Promise.resolve([]);
+    return this.prisma.notification.createManyAndReturn({
+      data: userIds.map((userId) => ({
+        userId,
+        eventId: input.eventId,
         type: input.type,
         propertyId: input.propertyId,
         params: input.params ?? Prisma.JsonNull,
       })),
+      skipDuplicates: true,
     });
-    return count;
+  }
+
+  adminIds(): Promise<string[]> {
+    return this.prisma.user.findMany({ where: { role: Role.ADMIN, blockedAt: null }, select: { id: true } })
+      .then((admins) => admins.map((admin) => admin.id));
+  }
+
+  /**
+   * El anuncio dejó de estar en revisión: los avisos `property_submitted` de todos los
+   * administradores quedan resueltos (y leídos). Devuelve a quién afectó.
+   */
+  async resolveSubmitted(propertyId: string): Promise<string[]> {
+    const where = { type: NotificationType.property_submitted, propertyId, resolvedAt: null } satisfies Prisma.NotificationWhereInput;
+    const affected = await this.prisma.notification.findMany({ where, select: { userId: true }, distinct: ['userId'] });
+    if (!affected.length) return [];
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.notification.updateMany({ where: { ...where, readAt: null }, data: { resolvedAt: now, readAt: now } }),
+      this.prisma.notification.updateMany({ where, data: { resolvedAt: now } }),
+    ]);
+    return affected.map((row) => row.userId);
+  }
+
+  /** Para reenviar lo perdido durante una reconexión del stream (`Last-Event-ID`). */
+  async createdAfter(userId: string, notificationId: string, limit = 50): Promise<NotificationDto[]> {
+    const last = await this.prisma.notification.findFirst({ where: { id: notificationId, userId }, select: { createdAt: true } });
+    if (!last) return [];
+    const items = await this.prisma.notification.findMany({
+      where: { userId, deletedAt: null, createdAt: { gt: last.createdAt } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: limit,
+    });
+    return items.map(toDto);
+  }
+
+  /** Cambios sin leer desde la última visita registrada. */
+  async summary(userId: string): Promise<NotificationsSummaryDto> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { notificationsSeenAt: true } });
+    const seenAt = user?.notificationsSeenAt ?? null;
+    const newer = { userId, ...UNREAD, ...(seenAt ? { createdAt: { gt: seenAt } } : {}) } satisfies Prisma.NotificationWhereInput;
+    const [unreadCount, newSinceCount, latest] = await this.prisma.$transaction([
+      this.prisma.notification.count({ where: { userId, ...UNREAD } }),
+      this.prisma.notification.count({ where: newer }),
+      this.prisma.notification.findFirst({ where: newer, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }),
+    ]);
+    return { unreadCount, seenAt: seenAt?.toISOString() ?? null, newSinceCount, latest: latest ? toDto(latest) : null };
+  }
+
+  /** Registra que se le mostraron sus notificaciones hasta ahora. */
+  async markSeen(userId: string): Promise<{ seenAt: string }> {
+    const seenAt = new Date();
+    await this.prisma.user.update({ where: { id: userId }, data: { notificationsSeenAt: seenAt } });
+    return { seenAt: seenAt.toISOString() };
   }
 
   async list(userId: string, query: NotificationsQueryDto): Promise<Paginated<NotificationDto>> {
@@ -64,7 +114,7 @@ export class NotificationsService {
   }
 
   async unreadCount(userId: string): Promise<{ count: number }> {
-    const count = await this.prisma.notification.count({ where: { userId, deletedAt: null, archivedAt: null, readAt: null } });
+    const count = await this.prisma.notification.count({ where: { userId, ...UNREAD } });
     return { count };
   }
 
@@ -111,7 +161,7 @@ export class NotificationsService {
   }
 }
 
-function toDto(notification: Notification): NotificationDto {
+export function toDto(notification: Notification): NotificationDto {
   return {
     id: notification.id,
     type: notification.type,
@@ -121,5 +171,6 @@ function toDto(notification: Notification): NotificationDto {
     createdAt: notification.createdAt.toISOString(),
     readAt: notification.readAt?.toISOString() ?? null,
     archivedAt: notification.archivedAt?.toISOString() ?? null,
+    resolvedAt: notification.resolvedAt?.toISOString() ?? null,
   };
 }

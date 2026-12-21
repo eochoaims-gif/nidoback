@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
-import { DomainEvents, PropertySubmittedEvent } from '../../../common/events/domain-events';
+import { DomainEvents, PropertySubmittedEvent, PropertyWithdrawnEvent } from '../../../common/events/domain-events';
+import { OutboxService } from '../../outbox/outbox.service';
 import { MediaKind, Prisma, PropertyStatus, type StoredFile } from '../../../generated/prisma/client';
 import { paginate, type Paginated } from '../../../common/dto/pagination.dto';
 import { createSlug } from '../../../common/utils/slug';
@@ -36,7 +36,7 @@ export class MyPropertiesService {
     private readonly mapper: PropertyMapper,
     private readonly files: FilesService,
     private readonly eligibility: AdvertiserEligibilityService,
-    private readonly events: EventEmitter2,
+    private readonly outbox: OutboxService,
   ) {}
 
   async list(ownerId: string, query: MyPropertiesQueryDto): Promise<Paginated<AdvertiserPropertyDto>> {
@@ -178,10 +178,17 @@ export class MyPropertiesService {
       throw new ConflictException({ code: 'PROPERTY_EXPIRED', message: 'El anuncio ha vencido.' });
     }
 
-    const updated = await this.prisma.property.update({ where: { id }, data, include: propertyInclude });
-    if (status === PropertyStatus.in_review) {
-      this.events.emit(DomainEvents.PropertySubmitted, new PropertySubmittedEvent(updated.id, ownerId, updated.title));
-    }
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.property.update({ where: { id }, data, include: propertyInclude });
+      if (status === PropertyStatus.in_review) {
+        await this.outbox.enqueue(tx, DomainEvents.PropertySubmitted, new PropertySubmittedEvent(result.id, ownerId, result.title));
+      } else if (property.status === PropertyStatus.in_review) {
+        // Retirado de la revisión por el anunciante: el aviso a administración deja de requerir acción.
+        await this.outbox.enqueue(tx, DomainEvents.PropertyWithdrawn, new PropertyWithdrawnEvent(result.id, ownerId));
+      }
+      return result;
+    });
+    this.outbox.dispatch();
     return this.mapper.toAdvertiser(updated);
   }
 

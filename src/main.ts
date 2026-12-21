@@ -57,7 +57,8 @@ export async function configureApp(app: NestExpressApplication): Promise<void> {
     origin: parseOrigins(config.get('CORS_ORIGINS', { infer: true })),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    // Last-Event-ID: el stream de notificaciones reenvía lo perdido al reconectar.
+    allowedHeaders: ['Content-Type', 'Authorization', 'Last-Event-ID'],
     maxAge: 600,
   });
   app.useGlobalPipes(

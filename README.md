@@ -104,7 +104,8 @@ src/
       property-expiration.scheduler.ts
     favorites/            Favoritos y sincronización desde localStorage
     advertisers/          Onboarding, documentos, verificación y plan; revisión admin
-    notifications/        Bandeja y listener de eventos
+    outbox/               Transactional Outbox: cola de eventos de dominio y relay con reintentos
+    notifications/        Bandeja, consumidor de eventos, stream SSE, Web Push y resumen de última visita
     storage/              Almacenamiento de archivos (Strategy) y políticas de subida
     admin/  health/
 prisma/
@@ -127,7 +128,7 @@ pnpm prisma:deploy && pnpm prisma:generate
 | **State Machine** | `properties/domain/property-status.machine.ts` | Única fuente de verdad del ciclo `draft → in_review → published → …`. Separa lo que hace el anunciante, el administrador y el sistema. |
 | **Strategy** | `storage/storage.provider.ts` + `LocalDiskStorage` | Cambiar a S3/R2/Cloudinary con una línea en `StorageModule`. |
 | **Builder** | `catalog/catalog-query.builder.ts` | Traduce los filtros del catálogo a una consulta Prisma, probado de forma aislada. |
-| **Observer** (eventos de dominio) | `common/events` + `notifications.listener.ts` | La moderación emite eventos; las notificaciones los consumen sin acoplarse. |
+| **Transactional Outbox + Observer** (eventos de dominio) | `outbox/` + `common/events` + `notifications.listener.ts` | La moderación guarda el evento en la misma transacción que el cambio; el relay lo entrega a las notificaciones, que lo consumen sin acoplarse (ver «Notificaciones en tiempo real»). |
 | **Policy / Specification** | `submission.policy.ts`, `verification.policy.ts` | Reglas de completitud equivalentes a las del frontend, reutilizables y con pruebas. |
 | **Mapper / DTO** | `property.mapper.ts`, `user.mapper.ts` | Separa el modelo de BD de la vista pública, la del anunciante y la de administración. |
 | **Guards + decoradores** | `@Public()`, `@Roles()` | Seguridad por defecto: toda ruta exige token salvo que se marque como pública. |
@@ -215,6 +216,7 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | POST | `/me/advertiser/verification/submit` | Envía la verificación a revisión. |
 | PUT | `/me/advertiser/plan` | Selecciona plan (sin cobro). |
 | GET · `unread-count` · POST `read-all` · POST `clear-archived` · PATCH/DELETE `:id` | `/me/notifications` | Bandeja paginada (filtros `category`, `view=all|inbox|unread|archived`). |
+| GET `stream` (SSE) · GET `summary` · POST `seen` · GET `push/config` · POST `push/subscribe` · POST `push/unsubscribe` | `/me/notifications` | Tiempo real, resumen desde la última visita y suscripción Web Push (ver «Notificaciones en tiempo real»). |
 
 **Anunciante (`ADVERTISER`)**
 
@@ -237,6 +239,37 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | GET · GET `:id` · POST `:id/review` · PATCH `:id/highlight` | `/admin/properties` | Moderación (`approve`, `reject`, `request_changes`) y destacados. |
 | GET · GET `:userId` · GET `:userId/documents/:kind/file` · POST `:userId/review` | `/admin/advertisers` | Verificación (`approve`, `reject`, `request_changes`, `suspend`). |
 | GET · PATCH `:id` · POST `reset` | `/admin/plans` | Edición del catálogo de planes. |
+
+## Notificaciones en tiempo real
+
+Arquitectura por eventos: el cambio de estado produce un evento fiable, el consumidor crea la notificación en la bandeja (fuente de verdad) y la empuja a cada canal.
+
+```
+Moderación / anunciante ──(1 transacción: cambio + INSERT OutboxEvent)──► Postgres
+                                                                            │ OutboxRelay (al confirmar + barrido cada 5 s,
+                                                                            │ FOR UPDATE SKIP LOCKED, reintentos 2 s…10 min, 8 intentos)
+                                                                            ▼
+                                       NotificationsListener (idempotente: único eventId + userId)
+                                                │ guarda en Notification
+                         ┌──────────────────────┼───────────────────────┐
+                         ▼                      ▼                       ▼
+              SSE /me/notifications/stream   Web Push (VAPID)     «resolved» a los demás admins
+              (pestañas abiertas, < 1 s)     (Nido cerrado)        cuando uno revisa o se retira
+```
+
+| Evento (`DomainEvents`) | Destinatario | Notificación |
+| --- | --- | --- |
+| `property.submitted` | Todos los administradores | `property_submitted` |
+| `property.reviewed` | Dueño del anuncio (+ resuelve el aviso de los admins) | `property_accepted` / `property_rejected` / `property_changes_requested` (con `params.feedback`) |
+| `property.withdrawn` | Resuelve el aviso de los admins | — |
+| `property.expiring` | Dueño (una vez por publicación: `dedupeKey`) | `property_expiring` |
+| `advertiser.verification.reviewed` | Anunciante | `verification_*` |
+
+- **Emitir un evento nuevo:** `await this.outbox.enqueue(tx, DomainEvents.X, payload)` dentro de la transacción y `this.outbox.dispatch()` después. Los consumidores usan `@OnEvent(tipo, { suppressErrors: false })` y reciben `(payload, { eventId })`; si lanzan, el evento se reintenta, así que deben ser idempotentes. Los eventos que agotan los intentos quedan con `failedAt` (revisar `lastError`).
+- **Stream SSE** (`GET /me/notifications/stream`, con `Authorization: Bearer`): eventos `sync` (contador al conectar), `notification` y `resolved`; latido cada 25 s; se cierra a los 15 min para renovar el token; con `Last-Event-ID` reenvía lo perdido. Si hay un proxy delante, no debe almacenar en búfer (`X-Accel-Buffering: no` ya se envía).
+- **Varias instancias:** el relay ya es seguro con varias instancias, pero `NotificationsRealtime` reparte solo a las conexiones de su propio proceso. Con más de una instancia, sustitúyalo por Redis pub/sub o Postgres LISTEN/NOTIFY (misma interfaz `publish`/`subscribe`).
+- **Web Push:** defina `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (`pnpm exec web-push generate-vapid-keys`) y `VAPID_SUBJECT`. Sin claves queda desactivado. Los textos del push están en `notifications/notification-texts.ts` (copia de `Notifications.content` del frontend). Solo se aceptan endpoints de servicios de push conocidos (evita SSRF); los caducados (404/410) se borran.
+- **Última visita:** `GET /me/notifications/summary` (cambios sin leer desde `User.notificationsSeenAt`) y `POST /me/notifications/seen`.
 
 ## Seguridad (OWASP API Security Top 10 · 2023)
 

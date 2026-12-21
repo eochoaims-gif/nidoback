@@ -114,6 +114,23 @@ export class EnvironmentVariables {
   @Min(5)
   @Max(1440)
   PASSWORD_RESET_TTL_MINUTES: number = 30;
+
+  /**
+   * Web Push (avisos con Nido cerrado). Genere el par con `pnpm exec web-push generate-vapid-keys`.
+   * Vacías = push desactivado. No cambie las claves en producción: invalidaría las suscripciones.
+   */
+  @IsOptional()
+  @IsString()
+  VAPID_PUBLIC_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  VAPID_PRIVATE_KEY?: string;
+
+  /** Contacto del remitente para los servicios de push: `mailto:` o URL `https://`. */
+  @IsString()
+  @Matches(/^(mailto:\S+@\S+|https:\/\/\S+)$/, { message: 'VAPID_SUBJECT debe ser mailto:correo o una URL https://.' })
+  VAPID_SUBJECT: string = 'mailto:no-reply@nido.local';
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
@@ -122,6 +139,10 @@ export function validateEnv(config: Record<string, unknown>): EnvironmentVariabl
   if (errors.length > 0) {
     const details = errors.flatMap((error) => Object.values(error.constraints ?? {})).join('\n - ');
     throw new Error(`Configuración de entorno no válida:\n - ${details}`);
+  }
+  const push = pushIssues(validated);
+  if (push.length > 0) {
+    throw new Error(`Configuración de Web Push incompleta:\n - ${push.join('\n - ')}`);
   }
   const storage = storageIssues(validated);
   if (storage.length > 0) {
@@ -149,6 +170,18 @@ export function productionIssues(env: EnvironmentVariables): string[] {
   if (!env.PASSWORD_RESET_URL.startsWith('https://')) issues.push('PASSWORD_RESET_URL debe usar https://.');
   if (!env.PUBLIC_MEDIA_BASE_URL.startsWith('https://')) issues.push('PUBLIC_MEDIA_BASE_URL debe usar https://.');
   return issues;
+}
+
+/** Las dos claves VAPID van juntas; en producción el contacto debe ser real. */
+export function pushIssues(env: EnvironmentVariables): string[] {
+  const hasPublic = Boolean(env.VAPID_PUBLIC_KEY?.trim());
+  const hasPrivate = Boolean(env.VAPID_PRIVATE_KEY?.trim());
+  if (!hasPublic && !hasPrivate) return [];
+  if (hasPublic !== hasPrivate) return ['VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY deben definirse juntas.'];
+  if (env.NODE_ENV === 'production' && env.VAPID_SUBJECT.endsWith('.local')) {
+    return ['VAPID_SUBJECT debe ser un contacto real en producción (mailto:soporte@su-dominio).'];
+  }
+  return [];
 }
 
 export function parseOrigins(value: string): string[] {

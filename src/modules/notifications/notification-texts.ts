@@ -1,0 +1,155 @@
+import type { Locale, NotificationType } from '../../generated/prisma/client';
+
+/**
+ * Textos de las notificaciones push (se muestran con Nido cerrado, sin la traducción de la web).
+ * Copia de `Notifications.content` de los mensajes del frontend: mantener ambos en sincronía.
+ * `{property}` se sustituye por el título del anuncio.
+ */
+const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; message: string }>>> = {
+  "es": {
+    "property_accepted": {
+      "title": "Propiedad aceptada y publicada",
+      "message": "La información enviada para «{property}» fue validada. Su anuncio ya está publicado."
+    },
+    "property_rejected": {
+      "title": "Propiedad no aprobada",
+      "message": "La información enviada para «{property}» no fue aprobada. Revise los detalles y vuelva a enviarla a revisión."
+    },
+    "property_changes_requested": {
+      "title": "Ajustes solicitados en su anuncio",
+      "message": "Revisamos «{property}» y necesitamos algunos ajustes. Consulte los comentarios y vuelva a enviarlo a revisión."
+    },
+    "property_submitted": {
+      "title": "Nuevo anuncio por revisar",
+      "message": "«{property}» se envió a revisión y espera su decisión."
+    },
+    "verification_approved": {
+      "title": "Verificación aprobada",
+      "message": "Su perfil de anunciante fue aprobado. Consulte su verificación para ver el detalle."
+    },
+    "verification_changes_requested": {
+      "title": "Su verificación requiere correcciones",
+      "message": "Revise las observaciones de la revisión y corrija la información solicitada."
+    },
+    "verification_rejected": {
+      "title": "Verificación no aprobada",
+      "message": "Su solicitud de verificación no fue aprobada. Consulte las observaciones y los pasos disponibles."
+    },
+    "verification_suspended": {
+      "title": "Verificación suspendida",
+      "message": "Su perfil de anunciante fue suspendido. Revise los detalles en Verificación."
+    }
+  },
+  "en": {
+    "property_accepted": {
+      "title": "Property accepted and published",
+      "message": "The information submitted for “{property}” has been validated. Your listing is now published."
+    },
+    "property_rejected": {
+      "title": "Property not approved",
+      "message": "The information submitted for “{property}” was not approved. Review the details and submit it for review again."
+    },
+    "property_changes_requested": {
+      "title": "Changes requested for your listing",
+      "message": "We reviewed “{property}” and need a few changes. Check the comments and submit it for review again."
+    },
+    "property_submitted": {
+      "title": "New listing to review",
+      "message": "“{property}” was submitted for review and is awaiting your decision."
+    },
+    "verification_approved": {
+      "title": "Verification approved",
+      "message": "Your advertiser profile was approved. Open your verification to see the details."
+    },
+    "verification_changes_requested": {
+      "title": "Your verification needs changes",
+      "message": "Read the review comments and correct the requested information."
+    },
+    "verification_rejected": {
+      "title": "Verification not approved",
+      "message": "Your verification application was not approved. See the comments and available next steps."
+    },
+    "verification_suspended": {
+      "title": "Verification suspended",
+      "message": "Your advertiser profile was suspended. See the details under Verification."
+    }
+  },
+  "de_CH": {
+    "property_accepted": {
+      "title": "Immobilie angenommen und veröffentlicht",
+      "message": "Die für «{property}» übermittelten Angaben wurden geprüft. Ihr Inserat ist jetzt veröffentlicht."
+    },
+    "property_rejected": {
+      "title": "Immobilie nicht freigegeben",
+      "message": "Die für «{property}» übermittelten Angaben wurden nicht freigegeben. Prüfen Sie die Details und reichen Sie sie erneut zur Prüfung ein."
+    },
+    "property_changes_requested": {
+      "title": "Anpassungen an Ihrem Inserat erforderlich",
+      "message": "Wir haben «{property}» geprüft und benötigen einige Anpassungen. Lesen Sie die Kommentare und reichen Sie es erneut zur Prüfung ein."
+    },
+    "property_submitted": {
+      "title": "Neues Inserat zur Prüfung",
+      "message": "«{property}» wurde zur Prüfung eingereicht und wartet auf Ihre Entscheidung."
+    },
+    "verification_approved": {
+      "title": "Verifizierung genehmigt",
+      "message": "Ihr Inserentenprofil wurde genehmigt. Details finden Sie in Ihrer Verifizierung."
+    },
+    "verification_changes_requested": {
+      "title": "Ihre Verifizierung erfordert Korrekturen",
+      "message": "Lesen Sie die Bemerkungen der Prüfung und korrigieren Sie die angeforderten Angaben."
+    },
+    "verification_rejected": {
+      "title": "Verifizierung nicht freigegeben",
+      "message": "Ihr Verifizierungsantrag wurde nicht genehmigt. Sehen Sie sich die Bemerkungen und die nächsten Schritte an."
+    },
+    "verification_suspended": {
+      "title": "Verifizierung gesperrt",
+      "message": "Ihr Inserentenprofil wurde gesperrt. Details finden Sie unter Verifizierung."
+    }
+  },
+  "fr": {
+    "property_accepted": {
+      "title": "Bien accepté et publié",
+      "message": "Les informations transmises pour « {property} » ont été validées. Votre annonce est désormais publiée."
+    },
+    "property_rejected": {
+      "title": "Bien non approuvé",
+      "message": "Les informations transmises pour « {property} » n'ont pas été approuvées. Vérifiez les détails et soumettez-le à nouveau à révision."
+    },
+    "property_changes_requested": {
+      "title": "Modifications demandées pour votre annonce",
+      "message": "Nous avons examiné « {property} » et quelques modifications sont nécessaires. Consultez les commentaires et soumettez-la à nouveau à révision."
+    },
+    "property_submitted": {
+      "title": "Nouvelle annonce à examiner",
+      "message": "« {property} » a été soumise à révision et attend votre décision."
+    },
+    "verification_approved": {
+      "title": "Vérification approuvée",
+      "message": "Votre profil d'annonceur a été approuvé. Consultez votre vérification pour en voir le détail."
+    },
+    "verification_changes_requested": {
+      "title": "Votre vérification nécessite des corrections",
+      "message": "Consultez les observations de la vérification et corrigez les informations demandées."
+    },
+    "verification_rejected": {
+      "title": "Vérification non approuvée",
+      "message": "Votre demande de vérification n'a pas été approuvée. Consultez les observations et les étapes possibles."
+    },
+    "verification_suspended": {
+      "title": "Vérification suspendue",
+      "message": "Votre profil d'annonceur a été suspendu. Consultez les détails dans Vérification."
+    }
+  }
+};
+
+export function notificationText(
+  locale: Locale,
+  type: NotificationType,
+  params: { propertyTitle?: string } | null,
+): { title: string; body: string } {
+  const text = TEXTS[locale]?.[type] ?? TEXTS.es[type];
+  if (!text) return { title: 'Nido', body: '' };
+  return { title: text.title, body: text.message.replace('{property}', params?.propertyTitle ?? '') };
+}

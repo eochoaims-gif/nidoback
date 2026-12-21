@@ -1,8 +1,8 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma, PropertyStatus } from '../../../generated/prisma/client';
 import { paginate, type Paginated } from '../../../common/dto/pagination.dto';
 import { DomainEvents, PropertyReviewedEvent } from '../../../common/events/domain-events';
+import { OutboxService } from '../../outbox/outbox.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PropertyStatusMachine } from '../domain/property-status.machine';
 import { propertyInclude, PropertyMapper, type OwnerPropertyDto } from '../property.mapper';
@@ -20,7 +20,7 @@ export class AdminPropertiesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mapper: PropertyMapper,
-    private readonly events: EventEmitter2,
+    private readonly outbox: OutboxService,
   ) {}
 
   async list(query: AdminPropertiesQueryDto): Promise<Paginated<AdminPropertyDto>> {
@@ -70,19 +70,24 @@ export class AdminPropertiesService {
 
     const now = new Date();
     const durationDays = property.owner.advertiser?.plan?.durationDays ?? null;
-    const updated = await this.prisma.property.update({
-      where: { id },
-      data:
-        dto.decision === 'approve'
-          ? { status: target, moderationNote: null, publishedAt: now, expiresAt: durationDays ? new Date(now.getTime() + durationDays * DAY_MS) : null }
-          : { status: target, moderationNote: dto.note ?? null },
-      include: adminInclude,
+    // El cambio de estado y su evento se confirman juntos (Transactional Outbox).
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.property.update({
+        where: { id },
+        data:
+          dto.decision === 'approve'
+            ? { status: target, moderationNote: null, publishedAt: now, expiresAt: durationDays ? new Date(now.getTime() + durationDays * DAY_MS) : null }
+            : { status: target, moderationNote: dto.note ?? null },
+        include: adminInclude,
+      });
+      await this.outbox.enqueue(
+        tx,
+        DomainEvents.PropertyReviewed,
+        new PropertyReviewedEvent(result.id, result.ownerId, result.title, dto.decision, result.status, dto.decision === 'approve' ? null : dto.note ?? null),
+      );
+      return result;
     });
-
-    this.events.emit(
-      DomainEvents.PropertyReviewed,
-      new PropertyReviewedEvent(updated.id, updated.ownerId, updated.title, dto.decision, updated.status),
-    );
+    this.outbox.dispatch();
     return this.toAdmin(updated);
   }
 

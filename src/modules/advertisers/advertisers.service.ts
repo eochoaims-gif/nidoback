@@ -1,8 +1,8 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DocumentKind, Prisma, PropertyStatus, Role, VerificationStatus } from '../../generated/prisma/client';
 import { paginate, type Paginated } from '../../common/dto/pagination.dto';
 import { DomainEvents, VerificationReviewedEvent } from '../../common/events/domain-events';
+import { OutboxService } from '../outbox/outbox.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AdvertiserEligibilityService } from '../properties/advertiser-eligibility.service';
 import { PlansService } from '../plans/plans.service';
@@ -57,7 +57,7 @@ export class AdvertisersService {
     private readonly files: FilesService,
     private readonly plans: PlansService,
     private readonly eligibility: AdvertiserEligibilityService,
-    private readonly events: EventEmitter2,
+    private readonly outbox: OutboxService,
   ) {}
 
   // ───────── Anunciante ─────────
@@ -239,9 +239,9 @@ export class AdvertisersService {
       if (dto.decision === 'suspend') {
         await tx.property.updateMany({ where: { ownerId: userId, status: PropertyStatus.published }, data: { status: PropertyStatus.paused } });
       }
+      await this.outbox.enqueue(tx, DomainEvents.VerificationReviewed, new VerificationReviewedEvent(userId, dto.decision, rule.to));
     });
-
-    this.events.emit(DomainEvents.VerificationReviewed, new VerificationReviewedEvent(userId, dto.decision, rule.to));
+    this.outbox.dispatch();
     return this.adminFindOne(userId);
   }
 

@@ -23,6 +23,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { SecurityModule } from './common/security/security.module';
 import { NoStoreInterceptor } from './common/interceptors/no-store.interceptor';
 import { MailModule } from './modules/mail/mail.module';
+import { OutboxModule } from './modules/outbox/outbox.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { MailModule } from './modules/mail/mail.module';
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
     PrismaModule,
+    OutboxModule,
     SecurityModule,
     MailModule,
     StorageModule,

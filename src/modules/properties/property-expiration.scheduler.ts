@@ -1,9 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { NotificationType, PropertyStatus } from '../../generated/prisma/client';
 import { DomainEvents, PropertyExpiringEvent } from '../../common/events/domain-events';
 import { PrismaService } from '../../prisma/prisma.service';
+import { OutboxService } from '../outbox/outbox.service';
 
 const WARNING_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -15,7 +15,7 @@ export class PropertyExpirationScheduler {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly events: EventEmitter2,
+    private readonly outbox: OutboxService,
   ) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_3AM, { name: 'property-expiration', timeZone: 'Europe/Zurich' })
@@ -44,12 +44,16 @@ export class PropertyExpirationScheduler {
         },
       });
       if (alreadyWarned) continue;
-      this.events.emit(
+      // La clave evita un segundo aviso si la tarea se repite antes de procesar el primero.
+      const enqueued = await this.outbox.enqueue(
+        this.prisma,
         DomainEvents.PropertyExpiring,
         new PropertyExpiringEvent(property.id, property.ownerId, property.title, property.expiresAt!),
+        `${DomainEvents.PropertyExpiring}:${property.id}:${(property.publishedAt ?? new Date(0)).toISOString()}`,
       );
-      warned++;
+      if (enqueued) warned++;
     }
+    if (warned) this.outbox.dispatch();
 
     if (expired.count || warned) this.logger.log(`Vencidos: ${expired.count}; avisos: ${warned}`);
     return { expired: expired.count, warned };
