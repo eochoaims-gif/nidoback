@@ -2,20 +2,36 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 
-export class PageQueryDto {
+class PageNumberDto {
   @ApiPropertyOptional({ default: 1, minimum: 1 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   page = 1;
+}
 
+export class PageQueryDto extends PageNumberDto {
   @ApiPropertyOptional({ default: 12, minimum: 1, maximum: 50 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(50)
+  pageSize = 12;
+}
+
+/**
+ * Listados de administración en tabla: hasta 100 por página. No extiende `PageQueryDto` porque
+ * class-validator también aplicaría su límite de 50.
+ */
+export class AdminPageQueryDto extends PageNumberDto {
+  @ApiPropertyOptional({ default: 12, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
   pageSize = 12;
 }
 

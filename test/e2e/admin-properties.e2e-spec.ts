@@ -1,5 +1,5 @@
 import { PropertyExpirationScheduler } from '../../src/modules/properties/property-expiration.scheduler';
-import { bearer, client, errorCode, register, type Session } from './support/api';
+import { bearer, client, errorCode, errorReason, register, type Session } from './support/api';
 import { adminSession, expectStatus, listingInReview, publishedListing, verifiedAdvertiser } from './support/flows';
 import { createAdmin, createTestApp, resetDatabase, type TestApp } from './support/test-app';
 
@@ -48,7 +48,7 @@ describe('Administración de propiedades (e2e)', () => {
     const row = res.body.items.find((item: { id: string }) => item.id === cheap);
     expect(row).toMatchObject({
       status: 'published', price: 500_000, mediaCount: { images: 1, videos: 0, documents: 0 }, completion: { percentage: 100 },
-      availableTransitions: ['paused'],
+      availableTransitions: ['suspended'],
       owner: { id: advertiser.userId, email: advertiser.email, kind: 'owner', verificationStatus: 'approved', planId: 'enterprise' },
     });
     expect(row.thumbnailUrl).toEqual(expect.any(String));
@@ -113,7 +113,7 @@ describe('Administración de propiedades (e2e)', () => {
     expect((await setStatus(cheap, { action: 'pause', note: '   ' })).status).toBe(400);
 
     const paused = await expectStatus(setStatus(cheap, { action: 'pause', note: 'Fotos incorrectas', expectedUpdatedAt: before.updatedAt }), 200);
-    expect(paused.body).toMatchObject({ status: 'paused', availableTransitions: ['published'] });
+    expect(paused.body).toMatchObject({ status: 'suspended', availableTransitions: ['published'], moderationNote: 'Fotos incorrectas' });
     expect((await waitForNotification('property_paused', cheap)).params).toEqual({ propertyTitle: 'Ático barato', feedback: 'Fotos incorrectas' });
 
     const outdated = await setStatus(cheap, { action: 'reactivate', expectedUpdatedAt: before.updatedAt });
@@ -127,7 +127,7 @@ describe('Administración de propiedades (e2e)', () => {
 
     const items = await history(cheap);
     expect(items.map((item) => item.action)).toEqual(['reactivated', 'paused', 'approved', 'submitted']);
-    expect(items[1]).toMatchObject({ fromStatus: 'published', toStatus: 'paused', note: 'Fotos incorrectas', actor: { id: admin.userId, role: 'ADMIN' }, bulkId: null });
+    expect(items[1]).toMatchObject({ fromStatus: 'published', toStatus: 'suspended', note: 'Fotos incorrectas', actor: { id: admin.userId, role: 'ADMIN' }, bulkId: null });
     expect(items[3].actor).toMatchObject({ id: advertiser.userId, role: 'ADVERTISER' });
   });
 
@@ -164,7 +164,7 @@ describe('Administración de propiedades (e2e)', () => {
   });
 
   it('acción masiva por filtro: mismo formato que la query y comprobación del alcance', async () => {
-    const body = { action: 'reactivate', selection: { mode: 'filter', filter: { status: 'paused,published', minPrice: 100, hasImages: 'true' }, excludeIds: [expensive] } };
+    const body = { action: 'reactivate', selection: { mode: 'filter', filter: { status: 'suspended,published', minPrice: 100, hasImages: 'true' }, excludeIds: [expensive] } };
     expect((await expectStatus(bulk('bulk/preview', body), 200)).body).toEqual({ matched: 1, eligible: 1 });
     expect((await bulk('bulk', body)).status).toBe(400); // falta expectedCount
     expect((await bulk('bulk', { ...body, expectedCount: 1, selection: { mode: 'filter' } })).status).toBe(400);
@@ -176,7 +176,7 @@ describe('Administración de propiedades (e2e)', () => {
     expect(changed.body.error.details.count).toBe(1);
 
     expect((await expectStatus(bulk('bulk', { ...body, expectedCount: 1 }), 200)).body).toMatchObject({ succeeded: [cheap], skipped: [] });
-    expect((await detail(expensive)).status).toBe('paused');
+    expect((await detail(expensive)).status).toBe('suspended');
   });
 
   it('más de 500 anuncios: bulk_too_large', async () => {
@@ -188,16 +188,58 @@ describe('Administración de propiedades (e2e)', () => {
     await t.prisma.property.deleteMany({ where: { ownerId: owner.userId } });
   });
 
+  it('suspendido: el anunciante ve el motivo, no puede publicarlo, lo corrige y pasa por revisión', async () => {
+    const api = client(t);
+    const auth = bearer(advertiser.accessToken);
+    const path = `/advertiser/properties/${cheap}`;
+    const own = (status: string) => api.post(`${path}/status`).set(auth).send({ status });
+    await expectStatus(setStatus(cheap, { action: 'pause', note: 'Precio inconsistente' }), 200);
+
+    expect((await expectStatus(api.get(path).set(auth), 200)).body).toMatchObject({
+      status: 'suspended', rejectionReason: 'Precio inconsistente', editable: true, publicSlug: null, availableTransitions: ['in_review', 'draft'],
+    });
+    for (const status of ['published', 'paused']) expect(errorCode(await own(status))).toBe('invalid_status_transition');
+
+    await expectStatus(api.patch(path).set(auth).send({ salePrice: 550_000 }), 200);
+    expect((await expectStatus(own('in_review'), 200)).body).toMatchObject({ status: 'in_review', rejectionReason: null });
+    await expectStatus(api.post(`/admin/properties/${cheap}/review`).set(asAdmin()).send({ decision: 'approve' }), 200);
+    expect((await history(cheap)).slice(0, 3).map((item) => item.action)).toEqual(['approved', 'submitted', 'paused']);
+  });
+
+  it('pausa del anunciante: la reactiva él al instante y administración no la toca', async () => {
+    const own = (status: string) => client(t).post(`/advertiser/properties/${cheap}/status`).set(bearer(advertiser.accessToken)).send({ status });
+    await expectStatus(own('paused'), 200);
+    expect(errorCode(await setStatus(cheap, { action: 'reactivate' }))).toBe('invalid_status_transition');
+    expect((await expectStatus(own('published'), 200)).body.status).toBe('published');
+  });
+
+  it('una suspensión simultánea nunca queda pisada por el anunciante', async () => {
+    const own = client(t).post(`/advertiser/properties/${cheap}/status`).set(bearer(advertiser.accessToken)).send({ status: 'paused' });
+    const results = await Promise.all([own, setStatus(cheap, { action: 'pause', note: 'Reporte' })]);
+    expect(results.map((res) => res.status).sort()).toEqual([200, 409]);
+    const { status } = await detail(cheap);
+    expect(status).toBe(results[1].status === 200 ? 'suspended' : 'paused');
+    // Se deja publicado para las pruebas siguientes.
+    await t.prisma.property.update({ where: { id: cheap }, data: { status: 'published' } });
+  });
+
   it('registra los vencimientos (sistema) y no reactiva un anuncio vencido', async () => {
     await t.prisma.property.update({ where: { id: expensive }, data: { expiresAt: new Date(Date.now() - 1000) } });
     expect(errorCode(await setStatus(expensive, { action: 'reactivate' }))).toBe('invalid_status_transition');
+    await t.prisma.property.update({ where: { id: expensive }, data: { status: 'paused' } });
     expect(await t.app.get(PropertyExpirationScheduler).run()).toMatchObject({ expired: 1 });
     expect((await history(expensive))[0]).toMatchObject({ action: 'expired', fromStatus: 'paused', toStatus: 'expired', actor: null });
   });
 
-  it('suspender al anunciante pausa sus anuncios, lo registra e impide reactivarlos', async () => {
+  it('suspender al anunciante suspende sus anuncios, lo registra e impide reactivarlos', async () => {
+    const ownPaused = (await publishedListing(t, advertiser, admin, { title: 'Pausado por su dueño' })).id;
+    const republish = (status: string) => client(t).post(`/advertiser/properties/${ownPaused}/status`).set(bearer(advertiser.accessToken)).send({ status });
+    await expectStatus(republish('paused'), 200);
     await expectStatus(client(t).post(`/admin/advertisers/${advertiser.userId}/review`).set(asAdmin()).send({ decision: 'suspend', feedback: 'Datos falsos' }), 200);
     expect((await history(cheap))[0]).toMatchObject({ action: 'paused', fromStatus: 'published', note: 'Datos falsos', actor: { id: admin.userId } });
+    const own = await republish('published');
+    expect(own.status).toBe(403);
+    expect(errorReason(own)).toBe('verification_required');
     const res = await setStatus(cheap, { action: 'reactivate' });
     expect(res.status).toBe(409);
     expect(errorCode(res)).toBe('owner_not_active');

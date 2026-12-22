@@ -165,7 +165,7 @@ export class MyPropertiesService {
       });
     }
 
-    const data: Prisma.PropertyUpdateInput = { status };
+    const data: Prisma.PropertyUpdateManyMutationInput = { status };
     if (status === PropertyStatus.in_review) {
       const images = property.media.filter((media) => media.kind === MediaKind.image).length;
       const issues = getSubmissionIssues(property, images);
@@ -178,9 +178,14 @@ export class MyPropertiesService {
     if (status === PropertyStatus.published && property.expiresAt && property.expiresAt <= new Date()) {
       throw new ConflictException({ code: 'PROPERTY_EXPIRED', message: 'El anuncio ha vencido.' });
     }
+    // Con la cuenta suspendida tampoco puede volver a publicar lo que él mismo había pausado.
+    if (status === PropertyStatus.published) await this.eligibility.assertNotSuspended(ownerId);
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const result = await tx.property.update({ where: { id }, data, include: propertyInclude });
+      // La condición evita pisar una suspensión de administración hecha al mismo tiempo.
+      const { count } = await tx.property.updateMany({ where: { id, status: property.status }, data });
+      if (!count) throw new ConflictException({ code: 'INVALID_STATUS_TRANSITION', message: 'El estado del anuncio acaba de cambiar. Vuelva a cargarlo.' });
+      const result = await tx.property.findUniqueOrThrow({ where: { id }, include: propertyInclude });
       await recordPropertyHistory(tx, {
         propertyId: id, actorId: ownerId, action: ownerHistoryAction(property.status, status), fromStatus: property.status, toStatus: status,
       });
@@ -289,7 +294,7 @@ export class MyPropertiesService {
     if (!PropertyStatusMachine.isEditable(property.status)) {
       throw new ConflictException({
         code: 'PROPERTY_NOT_EDITABLE',
-        message: 'Solo se pueden editar borradores, anuncios rechazados o vencidos. Pause el anuncio y vuelva a borrador para editarlo.',
+        message: 'Solo se pueden editar borradores y anuncios suspendidos, rechazados o vencidos. Pause el anuncio y vuelva a borrador para editarlo.',
         status: property.status,
       });
     }

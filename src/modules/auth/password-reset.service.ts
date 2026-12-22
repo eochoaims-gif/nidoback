@@ -4,11 +4,12 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { createHash, randomBytes } from 'node:crypto';
 import type { EnvironmentVariables } from '../../config/env.validation';
 import type { RequestMeta } from '../../common/utils/request-meta';
+import { Role } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Mailer } from '../mail/mailer';
 import { passwordChangedEmail, passwordResetEmail } from '../mail/templates/password-emails';
 import { toApiLocale } from '../users/user.mapper';
-import { PasswordHasher } from './password-hasher.service';
+import { PasswordHasher, PENDING_PASSWORD_HASH } from './password-hasher.service';
 import { assertAcceptablePassword } from '../../common/security/password-policy';
 import { SecurityEvents } from '../../common/security/security-events.service';
 
@@ -52,7 +53,8 @@ export class PasswordResetService {
   /** Devuelve el token emitido (o null si no se emitió). Público solo para pruebas. */
   async issue(email: string, meta: RequestMeta): Promise<string | null> {
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user) return null;
+    // Una invitación pendiente solo la renueva un administrador: pedir un enlace aquí no debe anularla.
+    if (!user || user.passwordHash === PENDING_PASSWORD_HASH) return null;
 
     const now = new Date();
     const recent = await this.prisma.passwordResetToken.count({
@@ -62,23 +64,28 @@ export class PasswordResetService {
     this.security.record('password_reset_requested', { userId: user.id, ip: meta.ip });
 
     const ttlMinutes = this.config.get('PASSWORD_RESET_TTL_MINUTES', { infer: true });
-    const token = randomBytes(RESET_TOKEN_BYTES).toString('base64url');
-    await this.prisma.$transaction([
-      // Solo vale el último enlace enviado.
-      this.prisma.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: now } }),
-      this.prisma.passwordResetToken.create({
-        data: {
-          userId: user.id,
-          tokenHash: hashResetToken(token),
-          expiresAt: new Date(now.getTime() + ttlMinutes * 60_000),
-          requestedIp: meta.ip?.slice(0, 64) ?? null,
-        },
-      }),
-    ]);
-
+    const { token } = await this.createToken(user.id, ttlMinutes, now, meta.ip);
     const locale = toApiLocale(user.language);
     await this.mailer.send(passwordResetEmail(user.email, locale, { name: user.name, url: this.buildUrl(locale, token), ttlMinutes }));
     return token;
+  }
+
+  /** Enlace para elegir contraseña sin enviarlo por correo (invitación de un administrador). Anula los anteriores. */
+  async createLink(userId: string, ttlMinutes: number): Promise<{ url: string; expiresAt: Date }> {
+    const { language } = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { language: true } });
+    const { token, expiresAt } = await this.createToken(userId, ttlMinutes, new Date());
+    return { url: this.buildUrl(toApiLocale(language), token), expiresAt };
+  }
+
+  private async createToken(userId: string, ttlMinutes: number, now: Date, ip?: string | null): Promise<{ token: string; expiresAt: Date }> {
+    const token = randomBytes(RESET_TOKEN_BYTES).toString('base64url');
+    const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000);
+    await this.prisma.$transaction([
+      // Solo vale el último enlace emitido.
+      this.prisma.passwordResetToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } }),
+      this.prisma.passwordResetToken.create({ data: { userId, tokenHash: hashResetToken(token), expiresAt, requestedIp: ip?.slice(0, 64) ?? null } }),
+    ]);
+    return { token, expiresAt };
   }
 
   async reset(token: string, newPassword: string): Promise<void> {
@@ -91,7 +98,9 @@ export class PasswordResetService {
       this.security.record('password_reset_invalid_token', { userId: record?.userId, detail: record ? 'used_or_expired' : 'unknown' });
       throw new BadRequestException(INVALID_TOKEN);
     }
-    assertAcceptablePassword(newPassword, { email: record.user.email, name: record.user.name });
+    assertAcceptablePassword(newPassword, {
+      email: record.user.email, name: record.user.name, admin: record.user.role === Role.ADMIN,
+    });
 
     const passwordHash = await this.hasher.hash(newPassword);
     const applied = await this.prisma.$transaction(async (tx) => {

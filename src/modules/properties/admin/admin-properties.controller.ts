@@ -68,7 +68,7 @@ export class AdminPropertiesController {
 
   @Post(':id/status')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Pausa o reactiva un anuncio. Notifica al anunciante. 409 stale_property, owner_not_active.' })
+  @ApiOperation({ summary: '`pause` detiene un anuncio publicado (pasa a `suspended`); `reactivate` lo vuelve a publicar. Notifica al anunciante. 409 stale_property, owner_not_active.' })
   changeStatus(@CurrentUser() admin: AuthenticatedUser, @Param('id', ParsePropertyIdPipe) id: string, @Body() dto: ChangeAdminStatusDto): Promise<AdminPropertyDto> {
     return this.properties.changeStatus(admin.id, id, dto);
   }

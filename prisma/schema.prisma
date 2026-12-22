@@ -266,7 +266,8 @@ enum PropertyStatus {
   draft
   in_review
   published
-  paused
+  paused // pausa del anunciante: la reactiva él al instante
+  suspended // detenido por administración: hay que corregirlo y volver a pasar por revisión
   rejected
   sold
   rented
@@ -337,7 +338,7 @@ model Property {
   badge           String?
   featured        Boolean  @default(false)
 
-  /// Última observación de moderación (rechazo o cambios solicitados).
+  /// Última observación de moderación (rechazo, cambios solicitados o suspensión).
   moderationNote String?
   publishedAt    DateTime?
   expiresAt      DateTime?

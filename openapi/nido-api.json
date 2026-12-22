@@ -1839,7 +1839,7 @@
             "name": "status",
             "required": false,
             "in": "query",
-            "description": "CSV de: draft, in_review, published, paused, rejected, sold, rented, expired.",
+            "description": "CSV de: draft, in_review, published, paused, suspended, rejected, sold, rented, expired.",
             "schema": {
               "type": "string",
               "items": {
@@ -1848,6 +1848,7 @@
                   "draft",
                   "in_review",
                   "rejected",
+                  "suspended",
                   "published",
                   "paused",
                   "sold",
@@ -2447,7 +2448,7 @@
             "bearer": []
           }
         ],
-        "summary": "Pausa o reactiva un anuncio. Notifica al anunciante. 409 stale_property, owner_not_active.",
+        "summary": "`pause` detiene un anuncio publicado (pasa a `suspended`); `reactivate` lo vuelve a publicar. Notifica al anunciante. 409 stale_property, owner_not_active.",
         "tags": [
           "admin"
         ]
@@ -2941,26 +2942,13 @@
             "in": "query",
             "schema": {
               "minimum": 1,
-              "maximum": 50,
+              "maximum": 100,
               "default": 12,
               "allOf": [
                 {
                   "$ref": "#/components/schemas/Object"
                 }
               ]
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "description": "CSV de estados de verificación.",
-            "schema": {
-              "type": "array",
-              "items": {
-                "$ref": "#/components/schemas/Object"
-              },
-              "example": "in_review"
             }
           },
           {
@@ -2971,6 +2959,91 @@
             "schema": {
               "maxLength": 80,
               "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "description": "CSV de: owner, representative, agency.",
+            "schema": {
+              "type": "string",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "owner",
+                  "representative",
+                  "agency"
+                ]
+              }
+            }
+          },
+          {
+            "name": "plan",
+            "required": false,
+            "in": "query",
+            "description": "CSV de ids de plan; `none` = sin plan.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "canton",
+            "required": false,
+            "in": "query",
+            "description": "CSV de cantones, tal como se guardan en el perfil.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "CSV de: not_started, draft, in_review, changes_requested, approved, rejected, suspended.",
+            "schema": {
+              "type": "string",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "not_started",
+                  "draft",
+                  "in_review",
+                  "changes_requested",
+                  "approved",
+                  "rejected",
+                  "suspended"
+                ]
+              }
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "submittedAt",
+              "type": "string",
+              "enum": [
+                "submittedAt",
+                "updatedAt",
+                "createdAt",
+                "name",
+                "propertiesCount"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
             }
           }
         ],
@@ -2984,6 +3057,116 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/advertisers/stats": {
+      "get": {
+        "operationId": "AdminAdvertisersController_stats",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Busca por nombre, correo, empresa o UID.",
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "description": "CSV de: owner, representative, agency.",
+            "schema": {
+              "type": "string",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "owner",
+                  "representative",
+                  "agency"
+                ]
+              }
+            }
+          },
+          {
+            "name": "plan",
+            "required": false,
+            "in": "query",
+            "description": "CSV de ids de plan; `none` = sin plan.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "canton",
+            "required": false,
+            "in": "query",
+            "description": "CSV de cantones, tal como se guardan en el perfil.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recuento de anunciantes por verificación, tipo y plan. Admite q, kind, plan y canton.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/advertisers/bulk/plan": {
+      "post": {
+        "operationId": "AdminAdvertisersController_bulkPlan",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkAssignPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Asigna un plan a hasta 100 anunciantes. Los que no lo admiten vuelven en `failed`.",
         "tags": [
           "admin"
         ]
@@ -3563,7 +3746,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
-              "maximum": 50,
+              "maximum": 100,
               "default": 12,
               "allOf": [
                 {
@@ -3586,13 +3769,39 @@
             "name": "role",
             "required": false,
             "in": "query",
+            "description": "CSV de roles.",
+            "schema": {
+              "example": "USER,ADVERTISER",
+              "type": "string",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "USER",
+                  "ADVERTISER",
+                  "ADMIN"
+                ]
+              }
+            }
+          },
+          {
+            "name": "verification",
+            "required": false,
+            "in": "query",
+            "description": "CSV de estados de verificación (solo cuentas con perfil de anunciante).",
             "schema": {
               "type": "string",
-              "enum": [
-                "USER",
-                "ADVERTISER",
-                "ADMIN"
-              ]
+              "items": {
+                "type": "string",
+                "enum": [
+                  "not_started",
+                  "draft",
+                  "in_review",
+                  "changes_requested",
+                  "approved",
+                  "rejected",
+                  "suspended"
+                ]
+              }
             }
           },
           {
@@ -3604,6 +3813,35 @@
               "enum": [
                 "active",
                 "blocked"
+              ]
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "name",
+                "email",
+                "propertiesCount",
+                "blockedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
               ]
             }
           }
@@ -3619,6 +3857,33 @@
           }
         ],
         "summary": "Listado de cuentas (q busca en nombre y correo; status=active|blocked).",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/stats": {
+      "get": {
+        "operationId": "AdminUsersController_stats",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserStatsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recuento de cuentas por rol y estado.",
         "tags": [
           "admin"
         ]
@@ -3664,7 +3929,7 @@
             "bearer": []
           }
         ],
-        "summary": "Bloquea la cuenta: cierra sus sesiones y pausa sus anuncios publicados. 403 admin_account.",
+        "summary": "Bloquea la cuenta: cierra sus sesiones y suspende sus anuncios publicados. 403 admin_account.",
         "tags": [
           "admin"
         ]
@@ -3710,7 +3975,7 @@
             "bearer": []
           }
         ],
-        "summary": "Desbloquea la cuenta (los anuncios siguen pausados). 403 admin_account.",
+        "summary": "Desbloquea la cuenta (los anuncios siguen suspendidos). 403 admin_account.",
         "tags": [
           "admin"
         ]
@@ -3750,6 +4015,128 @@
           }
         ],
         "summary": "Elimina la cuenta y todos sus datos y archivos. 403 admin_account.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/admins": {
+      "post": {
+        "operationId": "AdminTeamController_invite",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteAdminDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminInvitationDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Crea un administrador y devuelve su enlace de invitación (24 h, un solo uso). 409 email_taken.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/admins/{id}/invitation": {
+      "post": {
+        "operationId": "AdminTeamController_renew",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmWithPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminInvitationDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Nuevo enlace para una invitación sin aceptar; anula el anterior. 409 invitation_already_accepted.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/admins/{id}": {
+      "delete": {
+        "operationId": "AdminTeamController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeAdminDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retira el acceso de administración (la cuenta pasa a usuario). 403 own_account.",
         "tags": [
           "admin"
         ]
@@ -4564,6 +4951,7 @@
               "in_review",
               "published",
               "paused",
+              "suspended",
               "rejected",
               "sold",
               "rented",
@@ -4774,6 +5162,7 @@
                 "draft",
                 "in_review",
                 "rejected",
+                "suspended",
                 "published",
                 "paused",
                 "sold",
@@ -4781,7 +5170,7 @@
                 "expired"
               ]
             },
-            "description": "CSV de: draft, in_review, published, paused, rejected, sold, rented, expired."
+            "description": "CSV de: draft, in_review, published, paused, suspended, rejected, sold, rented, expired."
           },
           "operation": {
             "type": "string",
@@ -5209,6 +5598,31 @@
           "planId"
         ]
       },
+      "BulkAssignPlanDto": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "planId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "example": "starter"
+          }
+        },
+        "required": [
+          "userIds",
+          "planId"
+        ]
+      },
       "ReviewVerificationDto": {
         "type": "object",
         "properties": {
@@ -5288,6 +5702,53 @@
           }
         }
       },
+      "AdminUsersByRoleDto": {
+        "type": "object",
+        "properties": {
+          "USER": {
+            "type": "number"
+          },
+          "ADVERTISER": {
+            "type": "number"
+          },
+          "ADMIN": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "USER",
+          "ADVERTISER",
+          "ADMIN"
+        ]
+      },
+      "AdminUserStatsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "byRole": {
+            "$ref": "#/components/schemas/AdminUsersByRoleDto"
+          },
+          "active": {
+            "type": "number"
+          },
+          "blocked": {
+            "type": "number"
+          },
+          "invitationPending": {
+            "type": "number",
+            "description": "Administradores invitados que aún no eligieron contraseña."
+          }
+        },
+        "required": [
+          "total",
+          "byRole",
+          "active",
+          "blocked",
+          "invitationPending"
+        ]
+      },
       "AdminUserActionDto": {
         "type": "object",
         "properties": {
@@ -5362,6 +5823,10 @@
             "type": "string",
             "nullable": true
           },
+          "invitationPending": {
+            "type": "boolean",
+            "description": "Administrador invitado que aún no eligió contraseña."
+          },
           "advertiser": {
             "nullable": true,
             "type": "object",
@@ -5374,6 +5839,10 @@
           "propertiesCount": {
             "type": "number",
             "description": "Anuncios del usuario (todos los estados)."
+          },
+          "activePropertiesCount": {
+            "type": "number",
+            "description": "Anuncios publicados."
           }
         },
         "required": [
@@ -5385,8 +5854,103 @@
           "createdAt",
           "blockedAt",
           "blockedReason",
+          "invitationPending",
           "advertiser",
-          "propertiesCount"
+          "propertiesCount",
+          "activePropertiesCount"
+        ]
+      },
+      "InviteAdminDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Contraseña del administrador que realiza la acción."
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "example": "ana@nido.ch"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120,
+            "example": "Ana Weber"
+          },
+          "language": {
+            "enum": [
+              "es",
+              "en",
+              "de-CH",
+              "fr"
+            ],
+            "type": "string",
+            "default": "es"
+          }
+        },
+        "required": [
+          "password",
+          "email",
+          "name"
+        ]
+      },
+      "AdminInvitationDto": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/AdminUserDto"
+          },
+          "inviteUrl": {
+            "type": "string",
+            "description": "Enlace de un solo uso para elegir la contraseña. Solo se devuelve ahora."
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "inviteUrl",
+          "expiresAt"
+        ]
+      },
+      "ConfirmWithPasswordDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Contraseña del administrador que realiza la acción."
+          }
+        },
+        "required": [
+          "password"
+        ]
+      },
+      "RevokeAdminDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Contraseña del administrador que realiza la acción."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Queda en el registro de seguridad."
+          }
+        },
+        "required": [
+          "password",
+          "reason"
         ]
       }
     }

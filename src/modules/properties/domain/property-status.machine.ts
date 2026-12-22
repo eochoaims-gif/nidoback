@@ -21,21 +21,28 @@ const TRANSITIONS: readonly Transition[] = [
   { from: PropertyStatus.in_review, to: PropertyStatus.draft, actors: ['owner', 'admin'] }, // retirar / pedir cambios
   { from: PropertyStatus.in_review, to: PropertyStatus.published, actors: ['admin'] },
   { from: PropertyStatus.in_review, to: PropertyStatus.rejected, actors: ['admin'] },
-  { from: PropertyStatus.published, to: PropertyStatus.paused, actors: ['owner', 'admin'] },
+  { from: PropertyStatus.published, to: PropertyStatus.paused, actors: ['owner'] },
+  { from: PropertyStatus.published, to: PropertyStatus.suspended, actors: ['admin'] },
   { from: PropertyStatus.published, to: PropertyStatus.sold, actors: ['owner'], allowedFor: (op) => op !== Operation.arriendo },
   { from: PropertyStatus.published, to: PropertyStatus.rented, actors: ['owner'], allowedFor: (op) => op !== Operation.venta },
   { from: PropertyStatus.published, to: PropertyStatus.expired, actors: ['system'] },
-  { from: PropertyStatus.paused, to: PropertyStatus.published, actors: ['owner', 'admin'] },
+  { from: PropertyStatus.paused, to: PropertyStatus.published, actors: ['owner'] },
   { from: PropertyStatus.paused, to: PropertyStatus.draft, actors: ['owner'] }, // editar y volver a enviar
   { from: PropertyStatus.paused, to: PropertyStatus.expired, actors: ['system'] },
+  // Suspendido por administración: el anunciante nunca lo publica directamente, solo lo corrige y lo envía a revisión.
+  { from: PropertyStatus.suspended, to: PropertyStatus.in_review, actors: ['owner'] },
+  { from: PropertyStatus.suspended, to: PropertyStatus.draft, actors: ['owner'] },
+  { from: PropertyStatus.suspended, to: PropertyStatus.published, actors: ['admin'] },
   { from: PropertyStatus.rejected, to: PropertyStatus.draft, actors: ['owner'] },
   { from: PropertyStatus.expired, to: PropertyStatus.draft, actors: ['owner'] },
 ];
 
 /** Estados en los que el anunciante puede editar el contenido del anuncio. */
-export const EDITABLE_STATUSES: readonly PropertyStatus[] = [PropertyStatus.draft, PropertyStatus.rejected, PropertyStatus.expired];
+export const EDITABLE_STATUSES: readonly PropertyStatus[] = [
+  PropertyStatus.draft, PropertyStatus.suspended, PropertyStatus.rejected, PropertyStatus.expired,
+];
 
-/** Estados que consumen cupo del plan (`maxActiveListings`). */
+/** Estados que consumen cupo del plan (`maxActiveListings`). Un anuncio suspendido no: al enviarlo a revisión se comprueba de nuevo. */
 export const QUOTA_STATUSES: readonly PropertyStatus[] = [PropertyStatus.in_review, PropertyStatus.published, PropertyStatus.paused];
 
 export class PropertyStatusMachine {

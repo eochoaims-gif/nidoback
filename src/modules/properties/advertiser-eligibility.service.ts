@@ -26,6 +26,13 @@ export class AdvertiserEligibilityService {
     return { plan, used, remaining: plan ? Math.max(plan.maxActiveListings - used, 0) : 0 };
   }
 
+  async assertNotSuspended(userId: string): Promise<void> {
+    const profile = await this.prisma.advertiserProfile.findUnique({ where: { userId }, select: { verificationStatus: true } });
+    if (profile?.verificationStatus === VerificationStatus.suspended) {
+      throw new ForbiddenException({ code: 'VERIFICATION_REQUIRED', message: 'Su cuenta de anunciante está suspendida.' });
+    }
+  }
+
   /** Lanza un error con código estable si el anunciante no puede enviar otro anuncio a revisión. */
   async assertCanSubmit(userId: string): Promise<void> {
     const profile = await this.prisma.advertiserProfile.findUnique({

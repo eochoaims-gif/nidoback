@@ -20,8 +20,8 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "message": "Revisamos «{property}» y necesitamos algunos ajustes. Consulte los comentarios y vuelva a enviarlo a revisión."
     },
     "property_paused": {
-      "title": "Anuncio pausado por administración",
-      "message": "«{property}» ya no se muestra en el catálogo. Consulte el comentario de administración."
+      "title": "Anuncio suspendido por administración",
+      "message": "«{property}» ya no se muestra en el catálogo. Consulte el motivo, corríjalo y envíelo a revisión."
     },
     "property_reactivated": {
       "title": "Anuncio publicado de nuevo",
@@ -62,8 +62,8 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "message": "We reviewed “{property}” and need a few changes. Check the comments and submit it for review again."
     },
     "property_paused": {
-      "title": "Listing paused by administration",
-      "message": "“{property}” is no longer shown in the catalogue. Check the administration comment."
+      "title": "Listing suspended by administration",
+      "message": "“{property}” is no longer shown in the catalogue. Check the reason, correct it and submit it for review."
     },
     "property_reactivated": {
       "title": "Listing published again",
@@ -104,8 +104,8 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "message": "Wir haben «{property}» geprüft und benötigen einige Anpassungen. Lesen Sie die Kommentare und reichen Sie es erneut zur Prüfung ein."
     },
     "property_paused": {
-      "title": "Inserat von der Administration pausiert",
-      "message": "«{property}» wird nicht mehr im Katalog angezeigt. Lesen Sie den Kommentar der Administration."
+      "title": "Inserat von der Administration gesperrt",
+      "message": "«{property}» wird nicht mehr im Katalog angezeigt. Lesen Sie den Grund, korrigieren Sie das Inserat und reichen Sie es zur Prüfung ein."
     },
     "property_reactivated": {
       "title": "Inserat wieder veröffentlicht",
@@ -147,7 +147,7 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
     },
     "property_paused": {
       "title": "Annonce suspendue par l'administration",
-      "message": "« {property} » n'est plus affichée dans le catalogue. Consultez le commentaire de l'administration."
+      "message": "« {property} » n'est plus affichée dans le catalogue. Consultez le motif, corrigez l'annonce et soumettez-la à révision."
     },
     "property_reactivated": {
       "title": "Annonce de nouveau publiée",

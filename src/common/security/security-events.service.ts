@@ -16,7 +16,10 @@ export type SecurityEvent =
   | 'account_deleted_by_admin'
   | 'account_blocked'
   | 'account_unblocked'
-  | 'login_while_blocked';
+  | 'login_while_blocked'
+  | 'admin_invited'
+  | 'admin_invitation_renewed'
+  | 'admin_revoked';
 
 export interface SecurityEventContext {
   userId?: string;

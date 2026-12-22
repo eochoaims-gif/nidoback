@@ -13,9 +13,11 @@ import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { toAttachment } from '../storage/file-response';
 import { UploadPolicies } from '../storage/upload-policies';
 import {
-  AdminAdvertisersQueryDto, QuotaDto, ReviewVerificationDto, SelectPlanDto, UpdateAdvertiserDto, UploadDocumentQueryDto,
+  AdminAdvertisersFilterDto, AdminAdvertisersQueryDto, BulkAssignPlanDto, QuotaDto, ReviewVerificationDto, SelectPlanDto, UpdateAdvertiserDto, UploadDocumentQueryDto,
 } from './dto/advertiser.dto';
-import { AdvertisersService, type AdminAdvertiserDto, type AdvertiserStateDto } from './advertisers.service';
+import {
+  AdvertisersService, type AdminAdvertiserDto, type AdminAdvertiserStatsDto, type AdvertiserStateDto, type BulkAssignPlanResultDto,
+} from './advertisers.service';
 
 const documentUpload = FileInterceptor('file', {
   storage: memoryStorage(),
@@ -100,6 +102,20 @@ export class AdminAdvertisersController {
   @Get()
   list(@Query() query: AdminAdvertisersQueryDto): Promise<Paginated<AdminAdvertiserDto>> {
     return this.advertisers.adminList(query);
+  }
+
+  // Antes de `:userId`.
+  @Get('stats')
+  @ApiOperation({ summary: 'Recuento de anunciantes por verificación, tipo y plan. Admite q, kind, plan y canton.' })
+  stats(@Query() filter: AdminAdvertisersFilterDto): Promise<AdminAdvertiserStatsDto> {
+    return this.advertisers.adminStats(filter);
+  }
+
+  @Post('bulk/plan')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Asigna un plan a hasta 100 anunciantes. Los que no lo admiten vuelven en `failed`.' })
+  bulkPlan(@Body() dto: BulkAssignPlanDto): Promise<BulkAssignPlanResultDto> {
+    return this.advertisers.adminBulkAssignPlan(dto.userIds, dto.planId);
   }
 
   @Get(':userId')

@@ -1,15 +1,20 @@
-import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { DocumentKind, Prisma, Role, VerificationStatus } from '../../generated/prisma/client';
+import { ConflictException, HttpException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { AdvertiserKind, DocumentKind, Prisma, Role, VerificationStatus } from '../../generated/prisma/client';
 import { paginate, type Paginated } from '../../common/dto/pagination.dto';
 import { DomainEvents, VerificationReviewedEvent } from '../../common/events/domain-events';
+import { reportError } from '../../common/monitoring/error-reporting';
 import { OutboxService } from '../outbox/outbox.service';
-import { pausePublishedByAdmin } from '../properties/domain/property-history';
+import { countPropertiesByOwner, type OwnerPropertyCounts } from '../properties/domain/property-counts';
+import { suspendPublishedByAdmin } from '../properties/domain/property-history';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AdvertiserEligibilityService } from '../properties/advertiser-eligibility.service';
 import { PlansService } from '../plans/plans.service';
 import { FilesService, type StoredFileDto } from '../storage/files.service';
 import { UploadPolicies } from '../storage/upload-policies';
-import type { AdminAdvertisersQueryDto, QuotaDto, ReviewVerificationDto, UpdateAdvertiserDto } from './dto/advertiser.dto';
+import {
+  WITHOUT_PLAN, type AdminAdvertisersFilterDto, type AdminAdvertiserSortField, type AdminAdvertisersQueryDto, type QuotaDto,
+  type ReviewVerificationDto, type UpdateAdvertiserDto,
+} from './dto/advertiser.dto';
 import {
   ADVERTISER_FIELDS, EDITABLE_VERIFICATION_STATUSES, getVerificationIssues, requiredDocuments,
   type AdvertiserField, type VerificationErrorField, type VerificationIssue,
@@ -42,7 +47,30 @@ export interface AdvertiserStateDto {
   roleChanged?: boolean;
 }
 
-export type AdminAdvertiserDto = AdvertiserStateDto & { userId: string; user: { email: string; name: string }; updatedAt: string };
+export type AdminAdvertiserDto = AdvertiserStateDto & OwnerPropertyCounts & {
+  userId: string;
+  user: { email: string; name: string };
+  /** Alta del perfil de anunciante. */
+  createdAt: string;
+  updatedAt: string;
+};
+
+export interface AdminAdvertiserStatsDto {
+  total: number;
+  byStatus: Record<VerificationStatus, number>;
+  byKind: Record<AdvertiserKind, number>;
+  /** Aún no han elegido el tipo de anunciante. */
+  withoutKind: number;
+  withoutPlan: number;
+}
+
+export interface BulkAssignPlanResultDto {
+  updated: number;
+  failed: { userId: string; code: string }[];
+}
+
+const adminInclude = { ...profileInclude, user: { select: { email: true, name: true } } } satisfies Prisma.AdvertiserProfileInclude;
+type AdminProfile = Prisma.AdvertiserProfileGetPayload<{ include: typeof adminInclude }>;
 
 const DECISION_RULES: Record<ReviewVerificationDto['decision'], { from: VerificationStatus[]; to: VerificationStatus; note: string }> = {
   approve: { from: [VerificationStatus.in_review, VerificationStatus.suspended], to: VerificationStatus.approved, note: 'approved' },
@@ -174,47 +202,106 @@ export class AdvertisersService {
 
   /** El administrador asigna o cambia el plan de un anunciante existente (mismas reglas, sin cobro). */
   async adminAssignPlan(userId: string, planId: string): Promise<AdminAdvertiserDto> {
+    await this.setPlan(userId, planId);
+    return this.adminFindOne(userId);
+  }
+
+  /** Cada anunciante se comprueba por separado: los que no pueden recibir el plan vuelven en `failed`. */
+  async adminBulkAssignPlan(userIds: string[], planId: string): Promise<BulkAssignPlanResultDto> {
+    const plan = await this.prisma.plan.findUnique({ where: { id: this.plans.normalizeId(planId) }, select: { active: true } });
+    if (!plan?.active) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Plan no disponible.' });
+    const result: BulkAssignPlanResultDto = { updated: 0, failed: [] };
+    for (const userId of userIds) {
+      try {
+        await this.setPlan(userId, planId);
+        result.updated++;
+      } catch (error) {
+        const code = error instanceof HttpException ? (error.getResponse() as { code?: string }).code : undefined;
+        // Un fallo inesperado no debe ocultar lo que ya se aplicó a los demás.
+        if (!code) reportError(error, { method: 'POST', path: '/admin/advertisers/bulk/plan' });
+        result.failed.push({ userId, code: code?.toLowerCase() ?? 'server_error' });
+      }
+    }
+    return result;
+  }
+
+  private async setPlan(userId: string, planId: string): Promise<void> {
     const profile = await this.requireProfile(userId);
     const plan = await this.assignablePlan(userId, planId);
     await this.prisma.advertiserProfile.update({ where: { id: profile.id }, data: { planId: plan.id, planSelectedAt: new Date() } });
-    return this.adminFindOne(userId);
   }
 
   async adminList(query: AdminAdvertisersQueryDto): Promise<Paginated<AdminAdvertiserDto>> {
     const where: Prisma.AdvertiserProfileWhereInput = {
+      ...advertisersWhere(query),
       ...(query.status?.length ? { verificationStatus: { in: query.status } } : {}),
-      ...(query.q
-        ? {
-            OR: [
-              { legalName: { contains: query.q, mode: 'insensitive' } },
-              { companyName: { contains: query.q, mode: 'insensitive' } },
-              { companyUid: { contains: query.q, mode: 'insensitive' } },
-              { user: { email: { contains: query.q, mode: 'insensitive' } } },
-            ],
-          }
-        : {}),
     };
-    const include = { ...profileInclude, user: { select: { email: true, name: true } } } satisfies Prisma.AdvertiserProfileInclude;
+    const { items, total } = query.sortBy === 'name' ? await this.pageByName(where, query) : await this.pageBy(where, query);
+    const countsOf = await countPropertiesByOwner(this.prisma, items.map((item) => item.userId));
+    return paginate(items.map((item) => this.toAdmin(item, countsOf(item.userId))), total, query.page, query.pageSize);
+  }
+
+  private async pageBy(where: Prisma.AdvertiserProfileWhereInput, query: AdminAdvertisersQueryDto): Promise<{ items: AdminProfile[]; total: number }> {
+    const sort = query.sortOrder;
+    const orderBy: Record<Exclude<AdminAdvertiserSortField, 'name'>, Prisma.AdvertiserProfileOrderByWithRelationInput> = {
+      submittedAt: { submittedAt: { sort, nulls: 'last' } },
+      updatedAt: { updatedAt: sort },
+      createdAt: { createdAt: sort },
+      propertiesCount: { user: { properties: { _count: sort } } },
+    };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.advertiserProfile.findMany({
         where,
-        orderBy: [{ submittedAt: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
+        orderBy: [orderBy[query.sortBy as keyof typeof orderBy], { userId: 'asc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
-        include,
+        include: adminInclude,
       }),
       this.prisma.advertiserProfile.count({ where }),
     ]);
-    return paginate(items.map((item) => this.toAdmin(item)), total, query.page, query.pageSize);
+    return { items, total };
+  }
+
+  /**
+   * Orden por el nombre que muestra el panel (empresa, nombre legal, nombre de la cuenta o correo). Prisma no
+   * ordena por una expresión: filtra él y la base ordena los ids con SQL parametrizado.
+   */
+  private async pageByName(where: Prisma.AdvertiserProfileWhereInput, query: AdminAdvertisersQueryDto): Promise<{ items: AdminProfile[]; total: number }> {
+    const ids = (await this.prisma.advertiserProfile.findMany({ where, select: { userId: true } })).map((row) => row.userId);
+    const direction = query.sortOrder === 'desc' ? Prisma.sql`DESC` : Prisma.sql`ASC`;
+    const page = await this.prisma.$queryRaw<{ userId: string }[]>`
+      SELECT a."userId" FROM "AdvertiserProfile" a JOIN "User" u ON u."id" = a."userId"
+      WHERE a."userId" = ANY(${ids}::text[])
+      ORDER BY LOWER(COALESCE(NULLIF(TRIM(a."companyName"), ''), NULLIF(TRIM(a."legalName"), ''), NULLIF(TRIM(u."name"), ''), u."email")) ${direction}, a."userId" ASC
+      LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`;
+    const rows = await this.prisma.advertiserProfile.findMany({ where: { userId: { in: page.map((row) => row.userId) } }, include: adminInclude });
+    const byId = new Map(rows.map((row) => [row.userId, row]));
+    return { items: page.flatMap(({ userId }) => byId.get(userId) ?? []), total: ids.length };
+  }
+
+  async adminStats(filter: AdminAdvertisersFilterDto): Promise<AdminAdvertiserStatsDto> {
+    const where = advertisersWhere(filter);
+    const [total, statuses, kinds, withoutPlan] = await Promise.all([
+      this.prisma.advertiserProfile.count({ where }),
+      this.prisma.advertiserProfile.groupBy({ by: ['verificationStatus'], where, _count: { _all: true } }),
+      this.prisma.advertiserProfile.groupBy({ by: ['kind'], where, _count: { _all: true } }),
+      this.prisma.advertiserProfile.count({ where: { AND: [where, { planId: null }] } }),
+    ]);
+    const byStatus = Object.fromEntries(Object.values(VerificationStatus).map((status) => [status, 0])) as Record<VerificationStatus, number>;
+    for (const row of statuses) byStatus[row.verificationStatus] = row._count._all;
+    const byKind = Object.fromEntries(Object.values(AdvertiserKind).map((kind) => [kind, 0])) as Record<AdvertiserKind, number>;
+    let withoutKind = 0;
+    for (const row of kinds) {
+      if (row.kind) byKind[row.kind] = row._count._all;
+      else withoutKind = row._count._all;
+    }
+    return { total, byStatus, byKind, withoutKind, withoutPlan };
   }
 
   async adminFindOne(userId: string): Promise<AdminAdvertiserDto> {
-    const profile = await this.prisma.advertiserProfile.findUnique({
-      where: { userId },
-      include: { ...profileInclude, user: { select: { email: true, name: true } } },
-    });
+    const profile = await this.prisma.advertiserProfile.findUnique({ where: { userId }, include: adminInclude });
     if (!profile) throw new NotFoundException({ code: 'ADVERTISER_NOT_FOUND', message: 'Anunciante no encontrado.' });
-    return this.toAdmin(profile);
+    return this.toAdmin(profile, (await countPropertiesByOwner(this.prisma, [userId]))(userId));
   }
 
   async review(adminId: string, userId: string, dto: ReviewVerificationDto): Promise<AdminAdvertiserDto> {
@@ -238,7 +325,7 @@ export class AdvertisersService {
       });
       // Una cuenta suspendida no puede mantener anuncios visibles.
       if (dto.decision === 'suspend') {
-        await pausePublishedByAdmin(tx, userId, adminId, dto.feedback || null);
+        await suspendPublishedByAdmin(tx, userId, adminId, dto.feedback || null, dto.feedback || null);
       }
       await this.outbox.enqueue(tx, DomainEvents.VerificationReviewed, new VerificationReviewedEvent(userId, dto.decision, rule.to));
     });
@@ -318,7 +405,27 @@ export class AdvertisersService {
     };
   }
 
-  private toAdmin(profile: ProfileWithRelations & { user: { email: string; name: string } }): AdminAdvertiserDto {
-    return { ...this.toState(profile), userId: profile.userId, user: profile.user, updatedAt: profile.updatedAt.toISOString() };
+  private toAdmin(profile: AdminProfile, counts: OwnerPropertyCounts): AdminAdvertiserDto {
+    return {
+      ...this.toState(profile), ...counts, userId: profile.userId, user: profile.user,
+      createdAt: profile.createdAt.toISOString(), updatedAt: profile.updatedAt.toISOString(),
+    };
   }
+}
+
+function advertisersWhere(filter: AdminAdvertisersFilterDto): Prisma.AdvertiserProfileWhereInput {
+  const and: Prisma.AdvertiserProfileWhereInput[] = [];
+  if (filter.q) {
+    const text = { contains: filter.q, mode: 'insensitive' } as const;
+    and.push({ OR: [{ legalName: text }, { companyName: text }, { companyUid: text }, { user: { email: text } }] });
+  }
+  if (filter.plan?.length) {
+    const planIds = filter.plan.filter((id) => id !== WITHOUT_PLAN);
+    and.push({ OR: [{ planId: { in: planIds } }, ...(planIds.length < filter.plan.length ? [{ planId: null }] : [])] });
+  }
+  return {
+    ...(filter.kind?.length ? { kind: { in: filter.kind } } : {}),
+    ...(filter.canton?.length ? { canton: { in: filter.canton } } : {}),
+    ...(and.length ? { AND: and } : {}),
+  };
 }

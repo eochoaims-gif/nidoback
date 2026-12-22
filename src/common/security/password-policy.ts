@@ -25,6 +25,9 @@ export interface PasswordContext {
 
 export type PasswordIssue = 'common' | 'trivial' | 'personal';
 
+/** Más exigente que para el resto de cuentas (8): un administrador modera, verifica y edita planes. */
+export const ADMIN_PASSWORD_MIN_LENGTH = 12;
+
 /** Motivos por los que la contraseña no es aceptable (vacío si es válida). */
 export function passwordIssues(password: string, context: PasswordContext = {}): PasswordIssue[] {
   const issues = new Set<PasswordIssue>();
@@ -44,8 +47,9 @@ export function passwordIssues(password: string, context: PasswordContext = {}):
 }
 
 /** Lanza 400 `WEAK_PASSWORD` con los motivos en `details.reasons`. */
-export function assertAcceptablePassword(password: string, context: PasswordContext = {}): void {
-  const reasons = passwordIssues(password, context);
+export function assertAcceptablePassword(password: string, context: PasswordContext & { admin?: boolean } = {}): void {
+  const reasons: string[] = passwordIssues(password, context);
+  if (context.admin && password.length < ADMIN_PASSWORD_MIN_LENGTH) reasons.unshift('too_short');
   if (reasons.length) {
     throw new BadRequestException({
       code: 'WEAK_PASSWORD',

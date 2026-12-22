@@ -30,22 +30,26 @@ export function ownerHistoryAction(from: PropertyStatus, to: PropertyStatus): Pr
   return 'owner_status';
 }
 
-/** Pausa todos los anuncios publicados de un anunciante (cuenta bloqueada o suspendida) y lo registra. */
-export async function pausePublishedByAdmin(
+/**
+ * Suspende todos los anuncios publicados de un anunciante (cuenta bloqueada o suspendida) y lo registra.
+ * `note` queda en el historial (solo administración); `ownerNote` es lo que ve el anunciante.
+ */
+export async function suspendPublishedByAdmin(
   tx: Prisma.TransactionClient,
   ownerId: string,
   adminId: string,
   note: string | null,
+  ownerNote: string | null,
 ): Promise<void> {
-  const paused = await tx.property.updateManyAndReturn({
+  const suspended = await tx.property.updateManyAndReturn({
     where: { ownerId, status: PropertyStatus.published },
-    data: { status: PropertyStatus.paused },
+    data: { status: PropertyStatus.suspended, moderationNote: ownerNote },
     select: { id: true },
   });
   await recordPropertyHistory(
     tx,
-    ...paused.map(({ id }): PropertyHistoryEntry => ({
-      propertyId: id, actorId: adminId, action: 'paused', fromStatus: PropertyStatus.published, toStatus: PropertyStatus.paused, note,
+    ...suspended.map(({ id }): PropertyHistoryEntry => ({
+      propertyId: id, actorId: adminId, action: 'paused', fromStatus: PropertyStatus.published, toStatus: PropertyStatus.suspended, note,
     })),
   );
 }

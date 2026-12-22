@@ -137,7 +137,7 @@ describe('Admin: CRUD de planes y gestión de usuarios (e2e)', () => {
       expect(unblocked.body).toMatchObject({ blockedAt: null, blockedReason: null });
       const back = await login(t, advertiser);
       const own = await expectStatus(api.get(`/advertiser/properties/${listing.id}`).set(bearer(back.accessToken)), 200);
-      expect(own.body.status).toBe('paused');
+      expect(own.body).toMatchObject({ status: 'suspended', rejectionReason: null });
     });
 
     it('borrar: elimina la cuenta y sus anuncios; nunca sobre un administrador', async () => {

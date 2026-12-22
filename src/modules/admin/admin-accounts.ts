@@ -1,9 +1,7 @@
 import { RegisterIntent, Role, type PrismaClient } from '../../generated/prisma/client';
-import { passwordIssues } from '../../common/security/password-policy';
+import { ADMIN_PASSWORD_MIN_LENGTH, passwordIssues } from '../../common/security/password-policy';
 import type { PasswordHasher } from '../auth/password-hasher.service';
 
-/** Más exigente que para el resto de cuentas (8): un administrador modera, verifica y edita planes. */
-export const ADMIN_PASSWORD_MIN_LENGTH = 12;
 export const ADMIN_PASSWORD_MAX_LENGTH = 128;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,7 +42,7 @@ export function adminPasswordIssues(password: string, context: { email: string; 
 }
 
 /**
- * Crea (o promueve) un administrador. Lo usa `pnpm admin:create`; no hay ninguna ruta HTTP que lo haga.
+ * Crea (o promueve) un administrador. Lo usa `pnpm admin:create`; desde el panel se invita con `AdminTeamService`.
  * - Cuenta nueva: valida correo, nombre y contraseña (política + mínimo de 12) y la guarda con Argon2id.
  * - Cuenta existente que no es admin: solo con `promote`; sube `tokenVersion` para cerrar sus sesiones abiertas.
  * - Ya es admin: no cambia nada (idempotente).

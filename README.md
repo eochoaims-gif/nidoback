@@ -76,6 +76,13 @@ pnpm admin:create --email ana@nido.ch --promote           # cuenta existente →
 pnpm admin:create --help
 ```
 
+- **Desde el panel** (solo administradores; todas piden `password`, la contraseña de quien realiza la acción):
+  - `POST /admin/admins { email, name, language?, password }` crea la cuenta sin contraseña y devuelve `inviteUrl`: un enlace de un solo uso, válido 24 h, que lleva a la página de elegir contraseña. Hay que entregarlo a la persona por un canal seguro: no se envía por correo.
+  - `POST /admin/admins/:id/invitation { password }` genera otro enlace y anula el anterior, solo mientras `invitationPending` sea `true`.
+  - `DELETE /admin/admins/:id { password, reason }` retira el acceso al instante: la cuenta pasa a `USER`, y una invitación sin aceptar se borra. Nadie puede retirárselo a sí mismo, así que siempre queda un administrador.
+  - No se promueven cuentas existentes (`409 email_taken`): quien publica anuncios no debe poder aprobarlos.
+- Un administrador necesita una contraseña de 12 caracteres como mínimo, también al cambiarla o restablecerla (`400 weak_password`, motivo `too_short`).
+
 - La contraseña nunca va como argumento (quedaría en el historial). Para automatizar: `NIDO_ADMIN_PASSWORD` y `--yes`.
 - Exige 12 caracteres como mínimo más la política general (no común, no trivial, sin nombre ni correo). Se guarda con Argon2id, igual que en la API.
 - Antes de escribir muestra la base de destino (host y nombre, sin credenciales) y pide confirmación. **Compruebe que es la base que quiere** (`.env` puede apuntar a la compartida de Render).
@@ -240,6 +247,8 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | POST `:id/review` · POST `:id/status` · PATCH `:id/highlight` | `/admin/properties` | Moderación (`approve`, `reject`, `request_changes`), pausa y reactivación, y destacados. |
 | POST `bulk/preview` · POST `bulk` | `/admin/properties` | Acciones masivas por ids (100) o por filtro (500). |
 | GET · GET `:userId` · GET `:userId/documents/:kind/file` · POST `:userId/review` | `/admin/advertisers` | Verificación (`approve`, `reject`, `request_changes`, `suspend`). |
+| GET `stats` · POST `bulk/plan` | `/admin/advertisers` | Recuentos por verificación, tipo y plan (admiten `q`, `kind`, `plan`, `canton`); plan para hasta 100 anunciantes, con los no admitidos en `failed`. |
+| GET `stats` | `/admin/users` | Recuentos de cuentas: total, por rol, activas, bloqueadas e invitaciones pendientes. |
 | GET · PATCH `:id` · POST `reset` | `/admin/plans` | Edición del catálogo de planes. |
 
 ## Notificaciones en tiempo real
@@ -327,7 +336,8 @@ pnpm storage:check                                                  # sube, lee 
 Contrato: `nido-marketplace/docs/contrato-admin-propiedades.md`.
 
 - **Cambios simultáneos:** `review` y `status` aceptan `expectedUpdatedAt`; si el anuncio cambió, `409 stale_property`. Aunque no se envíe, dos decisiones a la vez nunca se aplican las dos.
-- **Reactivar:** `409 invalid_status_transition` si el anuncio venció y `409 owner_not_active` si el anunciante está bloqueado o suspendido.
+- **Quién detiene el anuncio:** `paused` es la pausa del anunciante, que él mismo reactiva al instante. Lo que detiene administración (`pause`, o bloquear o suspender la cuenta) pasa a `suspended`: el anunciante ve el motivo en `rejectionReason`, puede corregirlo y solo puede enviarlo a revisión. Un anuncio suspendido no consume cupo del plan.
+- **Reactivar (`suspended` → `published`):** `409 invalid_status_transition` si el anuncio venció y `409 owner_not_active` si el anunciante está bloqueado o suspendido.
 - **Historial (`PropertyStatusHistory`):** se escribe en la misma transacción que cada cambio de estado (anunciante, administración, bloqueo o suspensión de la cuenta y vencimiento). Empieza vacío para los anuncios anteriores.
 - **Acciones masivas:** una transacción y un aviso por anuncio; los que no admiten la acción vuelven en `skipped`. Con `mode: filter` hay que enviar `expectedCount` (`409 bulk_scope_changed` si cambió).
 - **Fechas:** un día sin hora (`2026-12-31`) se interpreta en hora suiza e incluye el día completo.
@@ -416,7 +426,7 @@ Cada archivo usa su propia instancia de la API, un buzón en memoria (`MemoryMai
 - El cupo del plan cuenta los anuncios en `in_review`, `published` y `paused`.
 - Los planes de pago único (`private`, 60 días) fijan `expiresAt` al aprobar; 7 días antes se notifica `property_expiring`.
 - Para enviar a revisión se aplican las mismas reglas que el asistente del frontend, **más al menos 1 imagen**.
-- Al suspender una cuenta, sus anuncios publicados pasan a pausados.
+- Al suspender una cuenta, sus anuncios publicados pasan a suspendidos (`suspended`).
 
 **Archivos**
 

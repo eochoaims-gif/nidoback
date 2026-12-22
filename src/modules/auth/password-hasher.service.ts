@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import * as argon2 from 'argon2';
 
+/** Cuenta invitada que aún no eligió contraseña. No es un hash Argon2: ninguna contraseña lo verifica. */
+export const PENDING_PASSWORD_HASH = '!pending';
+
 /** Hash de contraseñas con Argon2id (parámetros recomendados por OWASP). */
 @Injectable()
 export class PasswordHasher {
@@ -19,10 +22,11 @@ export class PasswordHasher {
   }
 
   async verify(hash: string | null, password: string): Promise<boolean> {
-    const target = hash ?? (await this.getDummyHash());
+    const usable = hash !== null && hash !== PENDING_PASSWORD_HASH;
+    const target = usable ? hash : (await this.getDummyHash());
     try {
       const valid = await argon2.verify(target, password);
-      return hash !== null && valid;
+      return usable && valid;
     } catch {
       return false;
     }

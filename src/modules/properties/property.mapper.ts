@@ -96,6 +96,7 @@ export interface PropertyMediaDto {
 export interface AdvertiserPropertyDto {
   id: string;
   status: PropertyStatus;
+  /** Motivo de administración si el anuncio está rechazado o suspendido. */
   rejectionReason: string | null;
   publicSlug: string | null;
   media: PropertyMediaDto[];
@@ -264,7 +265,7 @@ export class PropertyMapper {
     return {
       id: property.id,
       status: property.status,
-      rejectionReason: property.status === 'rejected' ? property.moderationNote : null,
+      rejectionReason: property.status === 'rejected' || property.status === 'suspended' ? property.moderationNote : null,
       publicSlug: property.status === 'published' ? property.slug : null,
       media: property.media.map((media) => ({
         id: media.id,

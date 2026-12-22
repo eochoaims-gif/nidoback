@@ -6,7 +6,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import type { Paginated } from '../../common/dto/pagination.dto';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { AdminUsersService } from './admin-users.service';
-import { AdminUserActionDto, AdminUserDto, AdminUsersQueryDto } from './dto/admin-users.dto';
+import { AdminUserActionDto, AdminUserDto, AdminUserStatsDto, AdminUsersQueryDto } from './dto/admin-users.dto';
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -21,9 +21,16 @@ export class AdminUsersController {
     return this.users.list(query);
   }
 
+  @Get('stats')
+  @ApiOperation({ summary: 'Recuento de cuentas por rol y estado.' })
+  @ApiOkResponse({ type: AdminUserStatsDto })
+  stats(): Promise<AdminUserStatsDto> {
+    return this.users.stats();
+  }
+
   @Post(':id/block')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Bloquea la cuenta: cierra sus sesiones y pausa sus anuncios publicados. 403 admin_account.' })
+  @ApiOperation({ summary: 'Bloquea la cuenta: cierra sus sesiones y suspende sus anuncios publicados. 403 admin_account.' })
   @ApiOkResponse({ type: AdminUserDto })
   block(@CurrentUser() admin: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AdminUserActionDto): Promise<AdminUserDto> {
     return this.users.block(admin.id, id, dto.reason);
@@ -31,7 +38,7 @@ export class AdminUsersController {
 
   @Post(':id/unblock')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Desbloquea la cuenta (los anuncios siguen pausados). 403 admin_account.' })
+  @ApiOperation({ summary: 'Desbloquea la cuenta (los anuncios siguen suspendidos). 403 admin_account.' })
   @ApiOkResponse({ type: AdminUserDto })
   unblock(@CurrentUser() admin: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AdminUserActionDto): Promise<AdminUserDto> {
     return this.users.unblock(admin.id, id, dto.reason);

@@ -144,7 +144,7 @@ export class AuthService {
     if (!(await this.hasher.verify(user.passwordHash, currentPassword))) {
       throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'La contraseña actual no es correcta.' });
     }
-    assertAcceptablePassword(newPassword, { email: user.email, name: user.name });
+    assertAcceptablePassword(newPassword, { email: user.email, name: user.name, admin: user.role === Role.ADMIN });
     // `tokenVersion` revoca al instante los access tokens ya emitidos (también el de esta sesión).
     await this.prisma.user.update({
       where: { id: userId },

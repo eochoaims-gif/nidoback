@@ -118,8 +118,8 @@ const ACTIONS: Record<AdminPropertyAction, { from: PropertyStatus; to: PropertyS
   approve: { from: PropertyStatus.in_review, to: PropertyStatus.published, history: 'approved' },
   reject: { from: PropertyStatus.in_review, to: PropertyStatus.rejected, history: 'rejected' },
   request_changes: { from: PropertyStatus.in_review, to: PropertyStatus.draft, history: 'changes_requested' },
-  pause: { from: PropertyStatus.published, to: PropertyStatus.paused, history: 'paused' },
-  reactivate: { from: PropertyStatus.paused, to: PropertyStatus.published, history: 'reactivated' },
+  pause: { from: PropertyStatus.published, to: PropertyStatus.suspended, history: 'paused' },
+  reactivate: { from: PropertyStatus.suspended, to: PropertyStatus.published, history: 'reactivated' },
 };
 
 interface ApplyOptions {
@@ -323,8 +323,9 @@ export class AdminPropertiesService {
         data.moderationNote = null;
         data.publishedAt = now;
         data.expiresAt = durationDays ? new Date(now.getTime() + durationDays * DAY_MS) : null;
-      } else if (action === 'reject' || action === 'request_changes') {
-        data.moderationNote = note;
+      } else {
+        // Al reactivar se borra; en los demás casos es el motivo que ve el anunciante.
+        data.moderationNote = action === 'reactivate' ? null : note;
       }
       // La condición impide pisar un cambio simultáneo de otro administrador o del anunciante.
       const { count } = await tx.property.updateMany({ where: { id, status: property.status, updatedAt: property.updatedAt }, data });

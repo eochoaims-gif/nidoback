@@ -30,8 +30,15 @@ describe('PropertyStatusMachine', () => {
     expect(PropertyStatusMachine.canTransition(PropertyStatus.published, PropertyStatus.expired, 'system', Operation.venta)).toBe(true);
   });
 
-  it('un administrador puede pausar y reactivar', () => {
-    expect(PropertyStatusMachine.availableTransitions(PropertyStatus.published, 'admin', Operation.venta)).toEqual([PropertyStatus.paused]);
-    expect(PropertyStatusMachine.availableTransitions(PropertyStatus.paused, 'admin', Operation.venta)).toEqual([PropertyStatus.published]);
+  it('un administrador suspende y reactiva; no toca la pausa del anunciante', () => {
+    expect(PropertyStatusMachine.availableTransitions(PropertyStatus.published, 'admin', Operation.venta)).toEqual([PropertyStatus.suspended]);
+    expect(PropertyStatusMachine.availableTransitions(PropertyStatus.suspended, 'admin', Operation.venta)).toEqual([PropertyStatus.published]);
+    expect(PropertyStatusMachine.availableTransitions(PropertyStatus.paused, 'admin', Operation.venta)).toEqual([]);
+  });
+
+  it('el anunciante reactiva su pausa, pero un anuncio suspendido debe corregirse y pasar por revisión', () => {
+    expect(PropertyStatusMachine.canTransition(PropertyStatus.paused, PropertyStatus.published, 'owner', Operation.venta)).toBe(true);
+    expect(PropertyStatusMachine.availableTransitions(PropertyStatus.suspended, 'owner', Operation.venta)).toEqual([PropertyStatus.in_review, PropertyStatus.draft]);
+    expect(PropertyStatusMachine.isEditable(PropertyStatus.suspended)).toBe(true);
   });
 });

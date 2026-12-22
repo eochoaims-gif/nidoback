@@ -1,8 +1,9 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { applyDecorators } from '@nestjs/common';
+import { ApiProperty, ApiPropertyOptional, IntersectionType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import { AdvertiserKind, DocumentKind, VerificationStatus } from '../../../generated/prisma/client';
-import { PageQueryDto } from '../../../common/dto/pagination.dto';
+import { AdminPageQueryDto } from '../../../common/dto/pagination.dto';
 import type { VerificationReviewDecision } from '../../../common/events/domain-events';
 import { CsvToArray, Trim } from '../../../common/utils/transformers';
 import { IsArray } from 'class-validator';
@@ -68,20 +69,65 @@ export class SelectPlanDto {
   planId!: string;
 }
 
-export class AdminAdvertisersQueryDto extends PageQueryDto {
-  @ApiPropertyOptional({ description: 'CSV de estados de verificación.', example: 'in_review' })
-  @IsOptional()
-  @CsvToArray()
-  @IsArray()
-  @IsIn(Object.values(VerificationStatus), { each: true })
-  status?: VerificationStatus[];
+export const ADMIN_ADVERTISER_SORT_FIELDS = ['submittedAt', 'updatedAt', 'createdAt', 'name', 'propertiesCount'] as const;
+export type AdminAdvertiserSortField = (typeof ADMIN_ADVERTISER_SORT_FIELDS)[number];
+/** Valor de `plan` para los anunciantes que no han elegido ninguno. */
+export const WITHOUT_PLAN = 'none';
 
+const CsvOf = (values: Record<string, string>) =>
+  applyDecorators(
+    ApiPropertyOptional({ type: String, description: `CSV de: ${Object.values(values).join(', ')}.` }),
+    IsOptional(), CsvToArray(), IsArray(), IsIn(Object.values(values), { each: true }),
+  );
+const CsvText = (max: number, description: string) =>
+  applyDecorators(
+    ApiPropertyOptional({ type: String, description }),
+    IsOptional(), CsvToArray(), IsArray(), ArrayMaxSize(50), IsString({ each: true }), MaxLength(max, { each: true }),
+  );
+
+/** Filtros comunes al listado y a sus recuentos (`/stats`). */
+export class AdminAdvertisersFilterDto {
   @ApiPropertyOptional({ description: 'Busca por nombre, correo, empresa o UID.' })
   @IsOptional()
   @Trim()
   @IsString()
   @MaxLength(80)
   q?: string;
+
+  @CsvOf(AdvertiserKind) kind?: AdvertiserKind[];
+  @CsvText(40, 'CSV de ids de plan; `none` = sin plan.') plan?: string[];
+  @CsvText(80, 'CSV de cantones, tal como se guardan en el perfil.') canton?: string[];
+}
+
+export class AdminAdvertisersQueryDto extends IntersectionType(AdminPageQueryDto, AdminAdvertisersFilterDto) {
+  @CsvOf(VerificationStatus) status?: VerificationStatus[];
+
+  @ApiPropertyOptional({ enum: ADMIN_ADVERTISER_SORT_FIELDS, default: 'submittedAt' })
+  @IsOptional()
+  @IsIn(ADMIN_ADVERTISER_SORT_FIELDS)
+  sortBy: AdminAdvertiserSortField = 'submittedAt';
+
+  @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'asc' })
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortOrder: 'asc' | 'desc' = 'asc';
+}
+
+export class BulkAssignPlanDto {
+  @ApiProperty({ type: [String], minItems: 1, maxItems: 100 })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  userIds!: string[];
+
+  @ApiProperty({ example: 'starter' })
+  @Trim()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  planId!: string;
 }
 
 export class ReviewVerificationDto {
