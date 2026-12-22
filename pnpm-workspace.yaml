@@ -11,3 +11,6 @@ onlyBuiltDependencies:
 # Revisar al actualizar Prisma: si ya trae >= 3.22.1, borrar esta línea.
 overrides:
   "@prisma/config>effect": ^3.22.1
+  # Prisma 7.10.1 trae mysql2 3.24.4 (GHSA-f763-mv98-7rv9, alta). Nido usa PostgreSQL y no lo ejecuta.
+  # Revisar al actualizar Prisma: si ya trae >= 3.25.0, borrar esta línea.
+  "prisma>mysql2": ^3.25.0
