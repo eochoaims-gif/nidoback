@@ -29,4 +29,9 @@ describe('PropertyStatusMachine', () => {
     expect(PropertyStatusMachine.canTransition(PropertyStatus.published, PropertyStatus.expired, 'owner', Operation.venta)).toBe(false);
     expect(PropertyStatusMachine.canTransition(PropertyStatus.published, PropertyStatus.expired, 'system', Operation.venta)).toBe(true);
   });
+
+  it('un administrador puede pausar y reactivar', () => {
+    expect(PropertyStatusMachine.availableTransitions(PropertyStatus.published, 'admin', Operation.venta)).toEqual([PropertyStatus.paused]);
+    expect(PropertyStatusMachine.availableTransitions(PropertyStatus.paused, 'admin', Operation.venta)).toEqual([PropertyStatus.published]);
+  });
 });

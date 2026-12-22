@@ -10,6 +10,7 @@ import type { PropertyStatus, VerificationStatus } from '../../generated/prisma/
  */
 export const DomainEvents = {
   PropertyReviewed: 'property.reviewed',
+  PropertyStatusChangedByAdmin: 'property.status_changed_by_admin',
   PropertyExpiring: 'property.expiring',
   PropertySubmitted: 'property.submitted',
   PropertyWithdrawn: 'property.withdrawn',
@@ -43,6 +44,19 @@ export class PropertyReviewedEvent {
     readonly decision: PropertyReviewDecision,
     readonly status: PropertyStatus,
     /** Comentario de administración al rechazar o pedir cambios. */
+    readonly note: string | null = null,
+  ) {}
+}
+
+export type PropertyAdminStatusAction = 'pause' | 'reactivate';
+
+/** Un administrador pausa o reactiva un anuncio ya publicado: se avisa al anunciante. */
+export class PropertyStatusChangedByAdminEvent {
+  constructor(
+    readonly propertyId: string,
+    readonly ownerId: string,
+    readonly propertyTitle: string,
+    readonly action: PropertyAdminStatusAction,
     readonly note: string | null = null,
   ) {}
 }

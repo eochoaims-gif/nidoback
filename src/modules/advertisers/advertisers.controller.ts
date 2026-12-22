@@ -125,7 +125,11 @@ export class AdminAdvertisersController {
   @Post(':userId/review')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Aprueba, rechaza, pide cambios o suspende. Notifica al anunciante.' })
-  review(@Param('userId', ParseUUIDPipe) userId: string, @Body() dto: ReviewVerificationDto): Promise<AdminAdvertiserDto> {
-    return this.advertisers.review(userId, dto);
+  review(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() dto: ReviewVerificationDto,
+  ): Promise<AdminAdvertiserDto> {
+    return this.advertisers.review(admin.id, userId, dto);
   }
 }

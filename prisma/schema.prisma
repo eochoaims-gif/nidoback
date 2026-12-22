@@ -37,38 +37,54 @@ enum Locale {
 }
 
 model User {
-  id               String         @id @default(uuid())
-  email            String         @unique /// Siempre en minúsculas.
-  passwordHash     String
-  name             String
-  role             Role           @default(USER)
-  intent           RegisterIntent @default(buscar)
-  region           String         @default("")
-  language         Locale         @default(es)
+  id                  String         @id @default(uuid())
+  email               String         @unique /// Siempre en minúsculas.
+  passwordHash        String
+  name                String
+  role                Role           @default(USER)
+  intent              RegisterIntent @default(buscar)
+  region              String         @default("")
+  language            Locale         @default(es)
   /// Teléfono opcional en formato E.164 (+41791234567). Se usa como contacto de los anuncios con «usar datos de la cuenta».
-  phone            String?
+  phone               String?
   /// Bloqueo por un administrador: no puede iniciar sesión ni renovar la sesión.
-  blockedAt        DateTime?
-  blockedReason    String?
+  blockedAt           DateTime?
+  blockedReason       String?
   /// Se incrementa al cambiar o restablecer la contraseña: invalida al instante los access tokens emitidos antes.
-  tokenVersion     Int            @default(0)
+  tokenVersion        Int            @default(0)
   /// Intentos fallidos de inicio de sesión seguidos (se reinicia al acertar).
-  failedLoginCount Int            @default(0)
+  failedLoginCount    Int            @default(0)
   /// Bloqueo temporal de la cuenta tras demasiados intentos fallidos.
-  lockedUntil      DateTime?
+  lockedUntil         DateTime?
   /// Última vez que se le mostraron sus notificaciones: el resumen «desde su última visita» cuenta las posteriores.
   notificationsSeenAt DateTime?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
 
-  refreshTokens       RefreshToken[]
-  passwordResetTokens PasswordResetToken[]
-  advertiser          AdvertiserProfile?
-  properties          Property[]
-  favorites           Favorite[]
-  notifications       Notification[]
-  pushSubscriptions   PushSubscription[]
-  files               StoredFile[]
+  refreshTokens           RefreshToken[]
+  passwordResetTokens     PasswordResetToken[]
+  advertiser              AdvertiserProfile?
+  properties              Property[]
+  favorites               Favorite[]
+  notifications           Notification[]
+  pushSubscriptions       PushSubscription[]
+  files                   StoredFile[]
+  termsAcceptances        TermsAcceptance[]
+  propertyStatusHistories PropertyStatusHistory[]
+}
+
+/// Constancia de que la cuenta aceptó los términos. No se edita: una versión nueva añade otra fila.
+model TermsAcceptance {
+  id         String   @id @default(uuid())
+  userId     String
+  /// Versión de los textos mostrados: su fecha (`LEGAL_UPDATED_AT` del frontend, AAAA-MM-DD).
+  version    String
+  /// Hora del servidor.
+  acceptedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, version])
 }
 
 /// Enlace de recuperación de contraseña. Solo se guarda el hash SHA-256 del token;
@@ -328,15 +344,44 @@ model Property {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  owner       User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner       User                    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   media       PropertyMedia[]
   favorites   Favorite[]
   virtualTour VirtualTour?
+  history     PropertyStatusHistory[]
 
   @@index([status, operation])
+  @@index([status, updatedAt])
+  @@index([status, createdAt])
+  @@index([expiresAt])
+  @@index([postalCode])
   @@index([ownerId, status])
   @@index([city])
   @@index([latitude, longitude])
+}
+
+/// Historial de estados de un anuncio (auditoría): se escribe en la misma transacción que el cambio.
+/// No se edita ni se borra desde la API.
+model PropertyStatusHistory {
+  id         String          @id @default(uuid())
+  propertyId String
+  /// null = sistema (vencimientos) o cuenta eliminada.
+  actorId    String?
+  /// PropertyHistoryAction (src/modules/properties/domain/property-history.ts).
+  action     String
+  fromStatus PropertyStatus?
+  toStatus   PropertyStatus
+  note       String?
+  /// Agrupa los cambios de una misma acción masiva.
+  bulkId     String?
+  createdAt  DateTime        @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  actor    User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([propertyId, createdAt])
+  @@index([actorId])
+  @@index([bulkId])
 }
 
 enum MediaKind {
@@ -394,6 +439,8 @@ enum NotificationType {
   property_rejected
   property_changes_requested
   property_expiring
+  property_paused
+  property_reactivated
   verification_approved
   verification_rejected
   verification_changes_requested

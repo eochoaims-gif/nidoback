@@ -8,7 +8,7 @@ export type NotificationCategory = 'properties' | 'verification' | 'contacts' | 
 
 /** Igual que `NotificationCategory` del frontend (src/lib/notifications.ts). */
 export const CATEGORY_TYPES: Record<NotificationCategory, NotificationType[]> = {
-  properties: ['property_submitted', 'property_accepted', 'property_rejected', 'property_changes_requested', 'property_expiring'],
+  properties: ['property_submitted', 'property_accepted', 'property_rejected', 'property_changes_requested', 'property_expiring', 'property_paused', 'property_reactivated'],
   verification: ['verification_approved', 'verification_rejected', 'verification_changes_requested', 'verification_suspended'],
   contacts: ['inquiry_received'],
   billing: ['billing_payment_failed', 'billing_plan_expiring'],

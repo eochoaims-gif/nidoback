@@ -1,8 +1,9 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { DocumentKind, Prisma, PropertyStatus, Role, VerificationStatus } from '../../generated/prisma/client';
+import { DocumentKind, Prisma, Role, VerificationStatus } from '../../generated/prisma/client';
 import { paginate, type Paginated } from '../../common/dto/pagination.dto';
 import { DomainEvents, VerificationReviewedEvent } from '../../common/events/domain-events';
 import { OutboxService } from '../outbox/outbox.service';
+import { pausePublishedByAdmin } from '../properties/domain/property-history';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AdvertiserEligibilityService } from '../properties/advertiser-eligibility.service';
 import { PlansService } from '../plans/plans.service';
@@ -216,7 +217,7 @@ export class AdvertisersService {
     return this.toAdmin(profile);
   }
 
-  async review(userId: string, dto: ReviewVerificationDto): Promise<AdminAdvertiserDto> {
+  async review(adminId: string, userId: string, dto: ReviewVerificationDto): Promise<AdminAdvertiserDto> {
     const profile = await this.requireProfile(userId);
     const rule = DECISION_RULES[dto.decision];
     if (!rule.from.includes(profile.verificationStatus)) {
@@ -237,7 +238,7 @@ export class AdvertisersService {
       });
       // Una cuenta suspendida no puede mantener anuncios visibles.
       if (dto.decision === 'suspend') {
-        await tx.property.updateMany({ where: { ownerId: userId, status: PropertyStatus.published }, data: { status: PropertyStatus.paused } });
+        await pausePublishedByAdmin(tx, userId, adminId, dto.feedback || null);
       }
       await this.outbox.enqueue(tx, DomainEvents.VerificationReviewed, new VerificationReviewedEvent(userId, dto.decision, rule.to));
     });

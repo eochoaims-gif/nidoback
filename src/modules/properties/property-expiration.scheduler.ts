@@ -4,6 +4,7 @@ import { NotificationType, PropertyStatus } from '../../generated/prisma/client'
 import { DomainEvents, PropertyExpiringEvent } from '../../common/events/domain-events';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OutboxService } from '../outbox/outbox.service';
+import { recordPropertyHistory, type PropertyHistoryEntry } from './domain/property-history';
 
 const WARNING_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -20,9 +21,22 @@ export class PropertyExpirationScheduler {
 
   @Cron(CronExpression.EVERY_DAY_AT_3AM, { name: 'property-expiration', timeZone: 'Europe/Zurich' })
   async run(now = new Date()): Promise<{ expired: number; warned: number }> {
-    const expired = await this.prisma.property.updateMany({
-      where: { status: { in: [PropertyStatus.published, PropertyStatus.paused] }, expiresAt: { lte: now } },
-      data: { status: PropertyStatus.expired },
+    const expired = await this.prisma.$transaction(async (tx) => {
+      let count = 0;
+      // Estado por estado, para registrar en el historial desde cuál venció cada anuncio.
+      for (const fromStatus of [PropertyStatus.published, PropertyStatus.paused]) {
+        const rows = await tx.property.updateManyAndReturn({
+          where: { status: fromStatus, expiresAt: { lte: now } },
+          data: { status: PropertyStatus.expired },
+          select: { id: true },
+        });
+        await recordPropertyHistory(
+          tx,
+          ...rows.map(({ id }): PropertyHistoryEntry => ({ propertyId: id, actorId: null, action: 'expired', fromStatus, toStatus: PropertyStatus.expired })),
+        );
+        count += rows.length;
+      }
+      return count;
     });
 
     const expiring = await this.prisma.property.findMany({
@@ -55,7 +69,7 @@ export class PropertyExpirationScheduler {
     }
     if (warned) this.outbox.dispatch();
 
-    if (expired.count || warned) this.logger.log(`Vencidos: ${expired.count}; avisos: ${warned}`);
-    return { expired: expired.count, warned };
+    if (expired || warned) this.logger.log(`Vencidos: ${expired}; avisos: ${warned}`);
+    return { expired, warned };
   }
 }

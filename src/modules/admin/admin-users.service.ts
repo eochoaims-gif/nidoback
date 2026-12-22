@@ -1,10 +1,11 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, PropertyStatus, Role } from '../../generated/prisma/client';
+import { Prisma, Role } from '../../generated/prisma/client';
 import { paginate, type Paginated } from '../../common/dto/pagination.dto';
 import { SecurityEvents } from '../../common/security/security-events.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AccountService } from '../auth/account.service';
 import { TokenService } from '../auth/token.service';
+import { pausePublishedByAdmin } from '../properties/domain/property-history';
 import type { AdminUserDto, AdminUsersQueryDto } from './dto/admin-users.dto';
 
 const userSelect = {
@@ -52,10 +53,10 @@ export class AdminUsersService {
    */
   async block(adminId: string, userId: string, reason: string): Promise<AdminUserDto> {
     await this.assertManageable(userId);
-    await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: userId }, data: { blockedAt: new Date(), blockedReason: reason, tokenVersion: { increment: 1 } } }),
-      this.prisma.property.updateMany({ where: { ownerId: userId, status: PropertyStatus.published }, data: { status: PropertyStatus.paused } }),
-    ]);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { blockedAt: new Date(), blockedReason: reason, tokenVersion: { increment: 1 } } });
+      await pausePublishedByAdmin(tx, userId, adminId, reason);
+    });
     await this.tokens.revokeAllForUser(userId);
     this.security.record('account_blocked', { userId, detail: `admin=${adminId} reason=${reason}` });
     return this.findOne(userId);

@@ -5,7 +5,7 @@ import { isUUID } from 'class-validator';
  * Identificadores de propiedad heredados del catálogo de demostración (`n001`…):
  * cortos y solo con letras, dígitos, `-` y `_`. Los anuncios nuevos usan UUID.
  */
-const LEGACY_PROPERTY_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+export const LEGACY_PROPERTY_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 export function isPropertyId(value: unknown): value is string {
   return typeof value === 'string' && (isUUID(value) || LEGACY_PROPERTY_ID.test(value));

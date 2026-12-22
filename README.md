@@ -236,7 +236,9 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | Método | Ruta | Uso |
 | --- | --- | --- |
 | GET | `/admin/stats` | Resumen del panel. |
-| GET · GET `:id` · POST `:id/review` · PATCH `:id/highlight` | `/admin/properties` | Moderación (`approve`, `reject`, `request_changes`) y destacados. |
+| GET · GET `stats` · GET `:id` · GET `:id/history` | `/admin/properties` | Listado con filtros y orden (hasta 100 por página), recuento por estado, detalle e historial. |
+| POST `:id/review` · POST `:id/status` · PATCH `:id/highlight` | `/admin/properties` | Moderación (`approve`, `reject`, `request_changes`), pausa y reactivación, y destacados. |
+| POST `bulk/preview` · POST `bulk` | `/admin/properties` | Acciones masivas por ids (100) o por filtro (500). |
 | GET · GET `:userId` · GET `:userId/documents/:kind/file` · POST `:userId/review` | `/admin/advertisers` | Verificación (`approve`, `reject`, `request_changes`, `suspend`). |
 | GET · PATCH `:id` · POST `reset` | `/admin/plans` | Edición del catálogo de planes. |
 
@@ -320,10 +322,24 @@ pnpm storage:check                                                  # sube, lee 
 - Documentos de identidad: son datos personales sensibles. Antes de producción, revise la región de datos de su plan de Cloudinary o use un almacenamiento en Suiza/UE para los privados.
 - El frontend debe permitir imágenes de `res.cloudinary.com` si usa `next/image` (`images.remotePatterns`).
 
+## Administración de propiedades
+
+Contrato: `nido-marketplace/docs/contrato-admin-propiedades.md`.
+
+- **Cambios simultáneos:** `review` y `status` aceptan `expectedUpdatedAt`; si el anuncio cambió, `409 stale_property`. Aunque no se envíe, dos decisiones a la vez nunca se aplican las dos.
+- **Reactivar:** `409 invalid_status_transition` si el anuncio venció y `409 owner_not_active` si el anunciante está bloqueado o suspendido.
+- **Historial (`PropertyStatusHistory`):** se escribe en la misma transacción que cada cambio de estado (anunciante, administración, bloqueo o suspensión de la cuenta y vencimiento). Empieza vacío para los anuncios anteriores.
+- **Acciones masivas:** una transacción y un aviso por anuncio; los que no admiten la acción vuelven en `skipped`. Con `mode: filter` hay que enviar `expectedCount` (`409 bulk_scope_changed` si cambió).
+- **Fechas:** un día sin hora (`2026-12-31`) se interpreta en hora suiza e incluye el día completo.
+
 ## Cuenta: exportación y eliminación (nLPD / RGPD)
 
-- `GET /users/me/export`: descarga en JSON todos los datos de la cuenta (perfil, anunciante, anuncios con sus archivos, favoritos, notificaciones y sesiones). Nunca incluye secretos. Los documentos privados aparecen sin enlace.
+- `GET /users/me/export`: descarga en JSON todos los datos de la cuenta (perfil, aceptaciones de los términos, anunciante, anuncios con sus archivos, favoritos, notificaciones y sesiones). Nunca incluye secretos. Los documentos privados aparecen sin enlace.
 - `DELETE /users/me { password }`: elimina la cuenta y, en cascada, anuncios, fotos, vídeos, documentos, favoritos, notificaciones y sesiones, y borra los archivos del almacenamiento. Pide la contraseña y comprueba el origen. Un administrador no puede borrarse desde aquí (403 `admin_account`).
+
+### Aceptación de los términos
+
+`POST /auth/register` admite `acceptedTermsVersion` (AAAA-MM-DD, la versión de los textos que mostró el frontend) y guarda una fila en `TermsAcceptance` con la hora del servidor, en la misma operación que crea la cuenta. Se incluye en la exportación y se borra con la cuenta. El campo es opcional para no romper los clientes que aún no lo envían: sin él la cuenta se crea **sin constancia**. Cuando todos lo envíen, conviene hacerlo obligatorio. Las cuentas anteriores no tienen fila.
 
 ## Subida directa de vídeos
 

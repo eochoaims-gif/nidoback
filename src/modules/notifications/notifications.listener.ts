@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { NotificationType } from '../../generated/prisma/client';
 import {
-  DomainEvents, PropertyExpiringEvent, PropertyReviewedEvent, PropertySubmittedEvent, PropertyWithdrawnEvent,
+  DomainEvents, PropertyExpiringEvent, PropertyReviewedEvent, PropertyStatusChangedByAdminEvent, PropertySubmittedEvent,
+  PropertyWithdrawnEvent,
   VerificationReviewedEvent,
 } from '../../common/events/domain-events';
 import type { OutboxEventMeta } from '../outbox/outbox.relay';
@@ -54,6 +55,19 @@ export class NotificationsListener {
     await this.delivery.deliver(created);
     // Ya revisado: el aviso deja de requerir acción para el resto de administradores.
     await this.delivery.resolved(event.propertyId, await this.notifications.resolveSubmitted(event.propertyId));
+  }
+
+  /** Un administrador pausó o reactivó el anuncio. */
+  @OnEvent(DomainEvents.PropertyStatusChangedByAdmin, CONSUMER)
+  async onPropertyStatusChangedByAdmin(event: PropertyStatusChangedByAdminEvent, meta?: OutboxEventMeta): Promise<void> {
+    const { eventId } = requireMeta(meta);
+    const created = await this.notifications.createForEvent([event.ownerId], {
+      eventId,
+      type: event.action === 'pause' ? NotificationType.property_paused : NotificationType.property_reactivated,
+      propertyId: event.propertyId,
+      params: { propertyTitle: event.propertyTitle, ...(event.note ? { feedback: event.note } : {}) },
+    });
+    await this.delivery.deliver(created);
   }
 
   /** Aviso a los administradores: hay un anuncio pendiente de revisar. */

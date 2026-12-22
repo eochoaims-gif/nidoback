@@ -397,7 +397,7 @@ export class PropertyMapper {
   }
 }
 
-function primaryPrice(property: { operation: Operation; salePrice: number | null; rentPrice: number | null }): number {
+export function primaryPrice(property: { operation: Operation; salePrice: number | null; rentPrice: number | null }): number {
   if (property.operation === Operation.arriendo) return property.rentPrice ?? 0;
   return property.salePrice ?? property.rentPrice ?? 0;
 }

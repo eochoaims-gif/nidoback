@@ -14,3 +14,7 @@ export const QueryBoolean = () =>
   Transform(({ value }: { value: unknown }) => value === true || value === '1' || value === 'true');
 
 export const Trim = () => Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value));
+
+/** Solo "true" o "false": cualquier otro valor se deja igual para que `@IsBoolean()` lo rechace. */
+export const StrictQueryBoolean = () =>
+  Transform(({ value }: { value: unknown }) => (value === 'true' ? true : value === 'false' ? false : value));

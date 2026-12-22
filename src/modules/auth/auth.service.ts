@@ -51,6 +51,7 @@ export class AuthService {
         region: dto.region ?? '',
         language: fromApiLocale(dto.language ?? 'es'),
         phone: dto.phone ?? null,
+        termsAcceptances: dto.acceptedTermsVersion ? { create: { version: dto.acceptedTermsVersion } } : undefined,
         // Equivale a `seedAdvertiserDemo`: preselecciona el tipo sin verificar identidad.
         advertiser: publishes && dto.profile
           ? {

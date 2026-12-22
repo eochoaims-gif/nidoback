@@ -8,6 +8,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { FilesService, type DirectUploadDto, type DirectUploadRequest } from '../../storage/files.service';
 import { UploadPolicies, type UploadPolicy } from '../../storage/upload-policies';
 import { AdvertiserEligibilityService, type ListingQuota } from '../advertiser-eligibility.service';
+import { ownerHistoryAction, recordPropertyHistory } from '../domain/property-history';
 import { PropertyStatusMachine } from '../domain/property-status.machine';
 import { getSubmissionIssues } from '../domain/submission.policy';
 import { propertyInclude, PropertyMapper, type AdvertiserPropertyDto, type PropertyMediaDto, type PropertyWithRelations } from '../property.mapper';
@@ -180,6 +181,9 @@ export class MyPropertiesService {
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const result = await tx.property.update({ where: { id }, data, include: propertyInclude });
+      await recordPropertyHistory(tx, {
+        propertyId: id, actorId: ownerId, action: ownerHistoryAction(property.status, status), fromStatus: property.status, toStatus: status,
+      });
       if (status === PropertyStatus.in_review) {
         await this.outbox.enqueue(tx, DomainEvents.PropertySubmitted, new PropertySubmittedEvent(result.id, ownerId, result.title));
       } else if (property.status === PropertyStatus.in_review) {

@@ -19,6 +19,9 @@ Object.assign(process.env, {
   STORAGE_LOCAL_DIR: mkdtempSync(join(tmpdir(), 'nido-e2e-')),
   PUBLIC_MEDIA_BASE_URL: 'http://localhost:4000/media',
   MAIL_DRIVER: 'log',
+  // Web Push desactivado aunque `.env` tenga claves.
+  VAPID_PUBLIC_KEY: '',
+  VAPID_PRIVATE_KEY: '',
   PASSWORD_RESET_URL: `${E2E_ORIGIN}/{locale}/restablecer-contrasena`,
 });
 delete process.env.COOKIE_DOMAIN;

@@ -59,6 +59,15 @@ export class RegisterDto {
   @IsString()
   @Matches(E164, { message: 'phone debe ser un teléfono internacional, p. ej. +41 79 123 45 67' })
   phone?: string | null;
+
+  @ApiPropertyOptional({
+    example: '2026-12-22',
+    description: 'Versión (AAAA-MM-DD) de los términos que la persona aceptó. Se guarda con la hora del servidor. Opcional mientras haya clientes que no la envían.',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'acceptedTermsVersion debe tener el formato AAAA-MM-DD' })
+  acceptedTermsVersion?: string;
 }
 
 export class LoginDto {

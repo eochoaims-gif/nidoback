@@ -25,7 +25,7 @@ const TRANSITIONS: readonly Transition[] = [
   { from: PropertyStatus.published, to: PropertyStatus.sold, actors: ['owner'], allowedFor: (op) => op !== Operation.arriendo },
   { from: PropertyStatus.published, to: PropertyStatus.rented, actors: ['owner'], allowedFor: (op) => op !== Operation.venta },
   { from: PropertyStatus.published, to: PropertyStatus.expired, actors: ['system'] },
-  { from: PropertyStatus.paused, to: PropertyStatus.published, actors: ['owner'] },
+  { from: PropertyStatus.paused, to: PropertyStatus.published, actors: ['owner', 'admin'] },
   { from: PropertyStatus.paused, to: PropertyStatus.draft, actors: ['owner'] }, // editar y volver a enviar
   { from: PropertyStatus.paused, to: PropertyStatus.expired, actors: ['system'] },
   { from: PropertyStatus.rejected, to: PropertyStatus.draft, actors: ['owner'] },

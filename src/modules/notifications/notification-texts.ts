@@ -19,6 +19,14 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "title": "Ajustes solicitados en su anuncio",
       "message": "Revisamos «{property}» y necesitamos algunos ajustes. Consulte los comentarios y vuelva a enviarlo a revisión."
     },
+    "property_paused": {
+      "title": "Anuncio pausado por administración",
+      "message": "«{property}» ya no se muestra en el catálogo. Consulte el comentario de administración."
+    },
+    "property_reactivated": {
+      "title": "Anuncio publicado de nuevo",
+      "message": "Administración reactivó «{property}». Vuelve a mostrarse en el catálogo."
+    },
     "property_submitted": {
       "title": "Nuevo anuncio por revisar",
       "message": "«{property}» se envió a revisión y espera su decisión."
@@ -52,6 +60,14 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
     "property_changes_requested": {
       "title": "Changes requested for your listing",
       "message": "We reviewed “{property}” and need a few changes. Check the comments and submit it for review again."
+    },
+    "property_paused": {
+      "title": "Listing paused by administration",
+      "message": "“{property}” is no longer shown in the catalogue. Check the administration comment."
+    },
+    "property_reactivated": {
+      "title": "Listing published again",
+      "message": "Administration reactivated “{property}”. It is shown in the catalogue again."
     },
     "property_submitted": {
       "title": "New listing to review",
@@ -87,6 +103,14 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "title": "Anpassungen an Ihrem Inserat erforderlich",
       "message": "Wir haben «{property}» geprüft und benötigen einige Anpassungen. Lesen Sie die Kommentare und reichen Sie es erneut zur Prüfung ein."
     },
+    "property_paused": {
+      "title": "Inserat von der Administration pausiert",
+      "message": "«{property}» wird nicht mehr im Katalog angezeigt. Lesen Sie den Kommentar der Administration."
+    },
+    "property_reactivated": {
+      "title": "Inserat wieder veröffentlicht",
+      "message": "Die Administration hat «{property}» reaktiviert. Das Inserat wird wieder im Katalog angezeigt."
+    },
     "property_submitted": {
       "title": "Neues Inserat zur Prüfung",
       "message": "«{property}» wurde zur Prüfung eingereicht und wartet auf Ihre Entscheidung."
@@ -120,6 +144,14 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
     "property_changes_requested": {
       "title": "Modifications demandées pour votre annonce",
       "message": "Nous avons examiné « {property} » et quelques modifications sont nécessaires. Consultez les commentaires et soumettez-la à nouveau à révision."
+    },
+    "property_paused": {
+      "title": "Annonce suspendue par l'administration",
+      "message": "« {property} » n'est plus affichée dans le catalogue. Consultez le commentaire de l'administration."
+    },
+    "property_reactivated": {
+      "title": "Annonce de nouveau publiée",
+      "message": "L'administration a réactivé « {property} ». L'annonce est de nouveau affichée dans le catalogue."
     },
     "property_submitted": {
       "title": "Nouvelle annonce à examiner",

@@ -1,105 +1,422 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, PropertyStatus } from '../../../generated/prisma/client';
+import { randomUUID } from 'node:crypto';
+import { BadRequestException, ConflictException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  MediaKind, Prisma, PropertyStatus, VerificationStatus, type AdvertiserKind, type Operation, type PropertyType, type Role,
+} from '../../../generated/prisma/client';
 import { paginate, type Paginated } from '../../../common/dto/pagination.dto';
-import { DomainEvents, PropertyReviewedEvent } from '../../../common/events/domain-events';
+import { DomainEvents, PropertyReviewedEvent, PropertyStatusChangedByAdminEvent } from '../../../common/events/domain-events';
+import { reportError } from '../../../common/monitoring/error-reporting';
 import { OutboxService } from '../../outbox/outbox.service';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { FilesService } from '../../storage/files.service';
+import { recordPropertyHistory, type PropertyHistoryAction } from '../domain/property-history';
 import { PropertyStatusMachine } from '../domain/property-status.machine';
-import { propertyInclude, PropertyMapper, type OwnerPropertyDto } from '../property.mapper';
-import type { AdminPropertiesQueryDto, ReviewPropertyDto, UpdateHighlightDto } from './admin-properties.dto';
+import { getCompletionPercentage, getSubmissionIssues } from '../domain/submission.policy';
+import { primaryPrice, propertyInclude, PropertyMapper, type OwnerPropertyDto } from '../property.mapper';
+import { buildAdminPropertiesOrderBy, buildAdminPropertiesWhere } from './admin-properties-query.builder';
+import {
+  BULK_MAX_ITEMS, type AdminPropertiesQueryDto, type AdminPropertyAction, type BulkActionDto, type BulkPreviewDto, type BulkSelectionDto,
+  type ChangeAdminStatusDto, type ReviewPropertyDto, type UpdateHighlightDto,
+} from './admin-properties.dto';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const HISTORY_LIMIT = 100;
 
-export type AdminPropertyDto = OwnerPropertyDto & { owner: { id: string; email: string; name: string } };
+export interface AdminPropertyOwnerDto {
+  id: string;
+  name: string;
+  email: string;
+  kind: AdvertiserKind | null;
+  /** "" si no aplica. */
+  companyName: string;
+  verificationStatus: VerificationStatus | null;
+  planId: string | null;
+}
 
-const adminInclude = { ...propertyInclude, owner: { select: { id: true, email: true, name: true, phone: true, advertiser: { select: { kind: true, companyName: true } } } } } satisfies Prisma.PropertyInclude;
+export type AdminPropertyDto = OwnerPropertyDto & { owner: AdminPropertyOwnerDto & { phone: string | null } };
+
+/** Fila del listado: sin descripción ni archivos completos. */
+export interface AdminPropertyListItemDto {
+  id: string;
+  slug: string;
+  status: PropertyStatus;
+  availableTransitions: PropertyStatus[];
+  title: string;
+  operation: Operation;
+  propertyType: PropertyType | null;
+  price: number;
+  salePrice: number | null;
+  rentPrice: number | null;
+  city: string;
+  neighborhood: string;
+  postalCode: string;
+  area: number | null;
+  bedrooms: number;
+  featured: boolean;
+  badge: string | null;
+  thumbnailUrl: string | null;
+  mediaCount: { images: number; videos: number; documents: number };
+  completion: { percentage: number };
+  moderationNote: string | null;
+  publishedAt: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  owner: AdminPropertyOwnerDto;
+}
+
+export interface AdminPropertyStatsDto {
+  total: number;
+  byStatus: Record<PropertyStatus, number>;
+}
+
+export interface PropertyHistoryItemDto {
+  id: string;
+  action: PropertyHistoryAction;
+  fromStatus: PropertyStatus | null;
+  toStatus: PropertyStatus;
+  note: string | null;
+  /** null = sistema o cuenta eliminada. */
+  actor: { id: string; name: string; role: Role } | null;
+  bulkId: string | null;
+  createdAt: string;
+}
+
+export interface BulkPreviewResultDto {
+  matched: number;
+  /** Cuántos admiten la acción ahora mismo. */
+  eligible: number;
+}
+
+export interface BulkResultDto {
+  bulkId: string;
+  succeeded: string[];
+  skipped: { id: string; reason: string }[];
+}
+
+const ownerSelect = {
+  id: true, email: true, name: true, phone: true,
+  advertiser: { select: { kind: true, companyName: true, verificationStatus: true, planId: true } },
+} satisfies Prisma.UserSelect;
+
+const adminInclude = { ...propertyInclude, owner: { select: ownerSelect } } satisfies Prisma.PropertyInclude;
+
+const listSelect = {
+  id: true, slug: true, status: true, title: true, operation: true, propertyType: true, salePrice: true, rentPrice: true,
+  city: true, neighborhood: true, postalCode: true, area: true, bedrooms: true, featured: true, badge: true, moderationNote: true,
+  publishedAt: true, expiresAt: true, createdAt: true, updatedAt: true,
+  // Solo para calcular el porcentaje de completado; no se devuelven.
+  contactName: true, contactEmail: true, yearBuilt: true, description: true, address: true, latitude: true, longitude: true,
+  media: { where: { kind: MediaKind.image }, orderBy: { position: 'asc' }, take: 1, include: { file: true } },
+  owner: { select: ownerSelect },
+} satisfies Prisma.PropertySelect;
+
+type ListRow = Prisma.PropertyGetPayload<{ select: typeof listSelect }>;
+type MediaCount = AdminPropertyListItemDto['mediaCount'];
+
+const ACTIONS: Record<AdminPropertyAction, { from: PropertyStatus; to: PropertyStatus; history: PropertyHistoryAction }> = {
+  approve: { from: PropertyStatus.in_review, to: PropertyStatus.published, history: 'approved' },
+  reject: { from: PropertyStatus.in_review, to: PropertyStatus.rejected, history: 'rejected' },
+  request_changes: { from: PropertyStatus.in_review, to: PropertyStatus.draft, history: 'changes_requested' },
+  pause: { from: PropertyStatus.published, to: PropertyStatus.paused, history: 'paused' },
+  reactivate: { from: PropertyStatus.paused, to: PropertyStatus.published, history: 'reactivated' },
+};
+
+interface ApplyOptions {
+  note?: string;
+  expectedUpdatedAt?: string;
+  bulkId?: string;
+}
 
 /** Moderación de anuncios. Emite eventos que el módulo de notificaciones consume. */
 @Injectable()
 export class AdminPropertiesService {
+  private readonly logger = new Logger(AdminPropertiesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly mapper: PropertyMapper,
     private readonly outbox: OutboxService,
+    private readonly files: FilesService,
   ) {}
 
-  async list(query: AdminPropertiesQueryDto): Promise<Paginated<AdminPropertyDto>> {
-    const where: Prisma.PropertyWhereInput = {
-      ...(query.status?.length ? { status: { in: query.status } } : {}),
-      ...(query.q
-        ? {
-            OR: [
-              { title: { contains: query.q, mode: 'insensitive' } },
-              { city: { contains: query.q, mode: 'insensitive' } },
-              { owner: { email: { contains: query.q, mode: 'insensitive' } } },
-            ],
-          }
-        : {}),
-    };
-    const [items, total] = await this.prisma.$transaction([
+  async list(query: AdminPropertiesQueryDto): Promise<Paginated<AdminPropertyListItemDto>> {
+    const where = buildAdminPropertiesWhere(query);
+    const [rows, total] = await this.prisma.$transaction([
       this.prisma.property.findMany({
         where,
-        // La cola de revisión se atiende por orden de llegada.
-        orderBy: [{ updatedAt: query.status?.includes(PropertyStatus.in_review) ? 'asc' : 'desc' }, { id: 'asc' }],
+        orderBy: buildAdminPropertiesOrderBy(query.sortBy, query.sortOrder),
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
-        include: adminInclude,
+        select: listSelect,
       }),
       this.prisma.property.count({ where }),
     ]);
-    return paginate(items.map((item) => this.toAdmin(item)), total, query.page, query.pageSize);
+    const counts = await this.countMedia(rows.map((row) => row.id));
+    return paginate(rows.map((row) => this.toListItem(row, counts.get(row.id))), total, query.page, query.pageSize);
+  }
+
+  /** Indicadores globales, sin filtros. */
+  async stats(): Promise<AdminPropertyStatsDto> {
+    const groups = await this.prisma.property.groupBy({ by: ['status'], _count: { _all: true } });
+    const byStatus = Object.fromEntries(Object.values(PropertyStatus).map((status) => [status, 0])) as Record<PropertyStatus, number>;
+    for (const group of groups) byStatus[group.status] = group._count._all;
+    return { total: groups.reduce((sum, group) => sum + group._count._all, 0), byStatus };
   }
 
   async findOne(id: string): Promise<AdminPropertyDto> {
     const property = await this.prisma.property.findUnique({ where: { id }, include: adminInclude });
-    if (!property) throw new NotFoundException({ code: 'PROPERTY_NOT_FOUND', message: 'Propiedad no encontrada.' });
+    if (!property) throw notFound();
     return this.toAdmin(property);
   }
 
-  async review(id: string, dto: ReviewPropertyDto): Promise<AdminPropertyDto> {
+  async history(id: string): Promise<PropertyHistoryItemDto[]> {
     const property = await this.prisma.property.findUnique({
       where: { id },
-      include: { owner: { select: { advertiser: { select: { plan: { select: { durationDays: true } } } } } } },
+      select: {
+        history: {
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          take: HISTORY_LIMIT,
+          include: { actor: { select: { id: true, name: true, role: true } } },
+        },
+      },
     });
-    if (!property) throw new NotFoundException({ code: 'PROPERTY_NOT_FOUND', message: 'Propiedad no encontrada.' });
+    if (!property) throw notFound();
+    return property.history.map((item) => ({
+      id: item.id,
+      action: item.action as PropertyHistoryAction,
+      fromStatus: item.fromStatus,
+      toStatus: item.toStatus,
+      note: item.note,
+      actor: item.actor,
+      bulkId: item.bulkId,
+      createdAt: item.createdAt.toISOString(),
+    }));
+  }
 
-    const target = { approve: PropertyStatus.published, reject: PropertyStatus.rejected, request_changes: PropertyStatus.draft }[dto.decision];
-    if (!PropertyStatusMachine.canTransition(property.status, target, 'admin', property.operation)) {
-      throw new ConflictException({ code: 'INVALID_STATUS_TRANSITION', message: 'Solo se pueden revisar anuncios en revisión.' });
-    }
+  review(adminId: string, id: string, dto: ReviewPropertyDto): Promise<AdminPropertyDto> {
+    return this.applyAndLoad(adminId, id, dto.decision, dto);
+  }
 
-    const now = new Date();
-    const durationDays = property.owner.advertiser?.plan?.durationDays ?? null;
-    // El cambio de estado y su evento se confirman juntos (Transactional Outbox).
+  changeStatus(adminId: string, id: string, dto: ChangeAdminStatusDto): Promise<AdminPropertyDto> {
+    return this.applyAndLoad(adminId, id, dto.action, dto);
+  }
+
+  async updateHighlight(adminId: string, id: string, dto: UpdateHighlightDto): Promise<AdminPropertyDto> {
     const updated = await this.prisma.$transaction(async (tx) => {
-      const result = await tx.property.update({
-        where: { id },
-        data:
-          dto.decision === 'approve'
-            ? { status: target, moderationNote: null, publishedAt: now, expiresAt: durationDays ? new Date(now.getTime() + durationDays * DAY_MS) : null }
-            : { status: target, moderationNote: dto.note ?? null },
-        include: adminInclude,
-      });
-      await this.outbox.enqueue(
-        tx,
-        DomainEvents.PropertyReviewed,
-        new PropertyReviewedEvent(result.id, result.ownerId, result.title, dto.decision, result.status, dto.decision === 'approve' ? null : dto.note ?? null),
-      );
+      const current = await tx.property.findUnique({ where: { id }, select: { featured: true } });
+      if (!current) throw notFound();
+      const result = await tx.property.update({ where: { id }, data: { featured: dto.featured, badge: dto.badge }, include: adminInclude });
+      if (result.featured !== current.featured) {
+        await recordPropertyHistory(tx, {
+          propertyId: id, actorId: adminId, action: result.featured ? 'featured' : 'unfeatured', fromStatus: result.status, toStatus: result.status,
+        });
+      }
       return result;
     });
-    this.outbox.dispatch();
     return this.toAdmin(updated);
   }
 
-  async updateHighlight(id: string, dto: UpdateHighlightDto): Promise<AdminPropertyDto> {
-    const updated = await this.prisma.property.update({ where: { id }, data: dto, include: adminInclude });
-    return this.toAdmin(updated);
+  // ───────── Acciones masivas ─────────
+
+  async previewBulk(dto: BulkPreviewDto): Promise<BulkPreviewResultDto> {
+    const where = this.selectionWhere(dto.selection);
+    const [matched, eligible] = await this.prisma.$transaction([
+      this.prisma.property.count({ where }),
+      this.prisma.property.count({ where: { AND: [where, eligibleWhere(dto.action)] } }),
+    ]);
+    return { matched, eligible };
+  }
+
+  /** Una transacción por anuncio: los que no admiten la acción vuelven en `skipped` sin afectar al resto. */
+  async runBulk(adminId: string, dto: BulkActionDto): Promise<BulkResultDto> {
+    const rows = await this.prisma.property.findMany({
+      where: this.selectionWhere(dto.selection),
+      select: { id: true },
+      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+      take: BULK_MAX_ITEMS + 1,
+    });
+    if (rows.length > BULK_MAX_ITEMS) {
+      throw new BadRequestException({ code: 'BULK_TOO_LARGE', message: `Máximo ${BULK_MAX_ITEMS} anuncios por operación.`, max: BULK_MAX_ITEMS });
+    }
+    if (dto.selection.mode === 'filter' && rows.length !== dto.expectedCount) {
+      throw new ConflictException({ code: 'BULK_SCOPE_CHANGED', message: 'El número de anuncios seleccionados ha cambiado.', count: rows.length });
+    }
+
+    const found = new Set(rows.map((row) => row.id));
+    const excluded = new Set(dto.selection.excludeIds);
+    const result: BulkResultDto = {
+      bulkId: randomUUID(),
+      succeeded: [],
+      // Seleccionados por id que ya no existen (los borró su anunciante).
+      skipped: dto.selection.mode === 'ids'
+        ? dto.selection.ids!.filter((id) => !found.has(id) && !excluded.has(id)).map((id) => ({ id, reason: 'property_not_found' }))
+        : [],
+    };
+    for (const { id } of rows) {
+      try {
+        await this.apply(adminId, id, dto.action, { note: dto.note, bulkId: result.bulkId });
+        result.succeeded.push(id);
+      } catch (error) {
+        result.skipped.push({ id, reason: this.skipReason(error, id) });
+      }
+    }
+    if (result.succeeded.length) this.outbox.dispatch();
+    return result;
+  }
+
+  private selectionWhere(selection: BulkSelectionDto): Prisma.PropertyWhereInput {
+    const scope = selection.mode === 'ids' ? { id: { in: selection.ids! } } : buildAdminPropertiesWhere(selection.filter!);
+    return selection.excludeIds?.length ? { AND: [scope, { id: { notIn: selection.excludeIds } }] } : scope;
+  }
+
+  private skipReason(error: unknown, id: string): string {
+    if (error instanceof HttpException) {
+      const { code } = error.getResponse() as { code?: string };
+      if (code) return code.toLowerCase();
+    }
+    // Un fallo inesperado no debe ocultar lo que ya se aplicó en los demás anuncios.
+    this.logger.error(`Acción masiva: falló el anuncio ${id}`, error instanceof Error ? error.stack : String(error));
+    reportError(error, { method: 'POST', path: '/admin/properties/bulk' });
+    return 'server_error';
+  }
+
+  // ───────── Transiciones ─────────
+
+  private async applyAndLoad(adminId: string, id: string, action: AdminPropertyAction, options: ApplyOptions): Promise<AdminPropertyDto> {
+    await this.apply(adminId, id, action, options);
+    this.outbox.dispatch();
+    return this.findOne(id);
+  }
+
+  /** Cambio de estado, historial y evento se confirman juntos (Transactional Outbox). */
+  private async apply(adminId: string, id: string, action: AdminPropertyAction, options: ApplyOptions): Promise<void> {
+    const { to, history } = ACTIONS[action];
+    const note = action === 'approve' ? null : options.note || null;
+    await this.prisma.$transaction(async (tx) => {
+      const property = await tx.property.findUnique({
+        where: { id },
+        select: {
+          ownerId: true, title: true, status: true, operation: true, updatedAt: true, expiresAt: true,
+          owner: { select: { blockedAt: true, advertiser: { select: { verificationStatus: true, plan: { select: { durationDays: true } } } } } },
+        },
+      });
+      if (!property) throw notFound();
+      if (options.expectedUpdatedAt && new Date(options.expectedUpdatedAt).getTime() !== property.updatedAt.getTime()) throw stale();
+
+      const now = new Date();
+      const expired = action === 'reactivate' && property.expiresAt !== null && property.expiresAt <= now;
+      if (expired || ACTIONS[action].from !== property.status || !PropertyStatusMachine.canTransition(property.status, to, 'admin', property.operation)) {
+        throw new ConflictException({
+          code: 'INVALID_STATUS_TRANSITION',
+          message: expired ? 'El anuncio ha vencido.' : `No se puede aplicar "${action}" a un anuncio en estado ${property.status}.`,
+        });
+      }
+      const suspended = property.owner.advertiser?.verificationStatus === VerificationStatus.suspended;
+      if (action === 'reactivate' && (property.owner.blockedAt || suspended)) {
+        throw new ConflictException({ code: 'OWNER_NOT_ACTIVE', message: 'El anunciante está bloqueado o suspendido.' });
+      }
+
+      const durationDays = property.owner.advertiser?.plan?.durationDays ?? null;
+      const data: Prisma.PropertyUpdateManyMutationInput = { status: to };
+      if (action === 'approve') {
+        data.moderationNote = null;
+        data.publishedAt = now;
+        data.expiresAt = durationDays ? new Date(now.getTime() + durationDays * DAY_MS) : null;
+      } else if (action === 'reject' || action === 'request_changes') {
+        data.moderationNote = note;
+      }
+      // La condición impide pisar un cambio simultáneo de otro administrador o del anunciante.
+      const { count } = await tx.property.updateMany({ where: { id, status: property.status, updatedAt: property.updatedAt }, data });
+      if (!count) throw stale();
+
+      await recordPropertyHistory(tx, {
+        propertyId: id, actorId: adminId, action: history, fromStatus: property.status, toStatus: to, note, bulkId: options.bulkId,
+      });
+      if (action === 'pause' || action === 'reactivate') {
+        await this.outbox.enqueue(tx, DomainEvents.PropertyStatusChangedByAdmin, new PropertyStatusChangedByAdminEvent(id, property.ownerId, property.title, action, note));
+      } else {
+        await this.outbox.enqueue(tx, DomainEvents.PropertyReviewed, new PropertyReviewedEvent(id, property.ownerId, property.title, action, to, note));
+      }
+    });
+  }
+
+  // ───────── Vistas ─────────
+
+  /** Una sola consulta por página (sin N+1). */
+  private async countMedia(propertyIds: string[]): Promise<Map<string, MediaCount>> {
+    const counts = new Map<string, MediaCount>();
+    if (!propertyIds.length) return counts;
+    const groups = await this.prisma.propertyMedia.groupBy({ by: ['propertyId', 'kind'], where: { propertyId: { in: propertyIds } }, _count: { _all: true } });
+    for (const group of groups) {
+      const count = counts.get(group.propertyId) ?? { images: 0, videos: 0, documents: 0 };
+      count[MEDIA_COUNT_KEY[group.kind]] = group._count._all;
+      counts.set(group.propertyId, count);
+    }
+    return counts;
+  }
+
+  private toListItem(row: ListRow, mediaCount: MediaCount = { images: 0, videos: 0, documents: 0 }): AdminPropertyListItemDto {
+    const [image] = row.media;
+    return {
+      id: row.id,
+      slug: row.slug,
+      status: row.status,
+      availableTransitions: PropertyStatusMachine.availableTransitions(row.status, 'admin', row.operation),
+      title: row.title,
+      operation: row.operation,
+      propertyType: row.propertyType,
+      price: primaryPrice(row),
+      salePrice: row.salePrice,
+      rentPrice: row.rentPrice,
+      city: row.city,
+      neighborhood: row.neighborhood,
+      postalCode: row.postalCode,
+      area: row.area,
+      bedrooms: row.bedrooms,
+      featured: row.featured,
+      badge: row.badge,
+      thumbnailUrl: image ? (image.file ? this.files.urlFor(image.file) : image.externalUrl) : null,
+      mediaCount,
+      completion: { percentage: getCompletionPercentage(getSubmissionIssues(row, mediaCount.images)) },
+      moderationNote: row.moderationNote,
+      publishedAt: row.publishedAt?.toISOString() ?? null,
+      expiresAt: row.expiresAt?.toISOString() ?? null,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      owner: toOwnerDto(row.owner),
+    };
   }
 
   private toAdmin(property: Prisma.PropertyGetPayload<{ include: typeof adminInclude }>): AdminPropertyDto {
-    return {
-      ...this.mapper.toOwner(property, 'admin'),
-      owner: { id: property.owner.id, email: property.owner.email, name: property.owner.name },
-    };
+    return { ...this.mapper.toOwner(property, 'admin'), owner: { ...toOwnerDto(property.owner), phone: property.owner.phone } };
   }
 }
+
+const MEDIA_COUNT_KEY = { image: 'images', video: 'videos', document: 'documents' } as const satisfies Record<MediaKind, keyof MediaCount>;
+
+/** Mismas condiciones que `apply`, en una consulta (vista previa). */
+function eligibleWhere(action: AdminPropertyAction): Prisma.PropertyWhereInput {
+  const status = ACTIONS[action].from;
+  if (action !== 'reactivate') return { status };
+  return {
+    status,
+    OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+    owner: { blockedAt: null, OR: [{ advertiser: null }, { advertiser: { verificationStatus: { not: VerificationStatus.suspended } } }] },
+  };
+}
+
+function toOwnerDto(owner: Prisma.UserGetPayload<{ select: typeof ownerSelect }>): AdminPropertyOwnerDto {
+  return {
+    id: owner.id,
+    name: owner.name,
+    email: owner.email,
+    kind: owner.advertiser?.kind ?? null,
+    companyName: owner.advertiser?.companyName ?? '',
+    verificationStatus: owner.advertiser?.verificationStatus ?? null,
+    planId: owner.advertiser?.planId ?? null,
+  };
+}
+
+const notFound = () => new NotFoundException({ code: 'PROPERTY_NOT_FOUND', message: 'Propiedad no encontrada.' });
+const stale = () => new ConflictException({ code: 'STALE_PROPERTY', message: 'El anuncio cambió mientras lo revisaba. Vuelva a cargarlo.' });

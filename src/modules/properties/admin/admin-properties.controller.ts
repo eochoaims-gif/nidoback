@@ -1,10 +1,17 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '../../../generated/prisma/client';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import type { Paginated } from '../../../common/dto/pagination.dto';
-import { AdminPropertiesQueryDto, ReviewPropertyDto, UpdateHighlightDto } from './admin-properties.dto';
-import { AdminPropertiesService, type AdminPropertyDto } from './admin-properties.service';
+import type { AuthenticatedUser } from '../../../common/types/authenticated-user';
+import {
+  AdminPropertiesQueryDto, BulkActionDto, BulkPreviewDto, ChangeAdminStatusDto, ReviewPropertyDto, UpdateHighlightDto,
+} from './admin-properties.dto';
+import {
+  AdminPropertiesService, type AdminPropertyDto, type AdminPropertyListItemDto, type AdminPropertyStatsDto, type BulkPreviewResultDto,
+  type BulkResultDto, type PropertyHistoryItemDto,
+} from './admin-properties.service';
 import { ParsePropertyIdPipe } from '../../../common/pipes/parse-property-id.pipe';
 
 @ApiTags('admin')
@@ -15,9 +22,30 @@ export class AdminPropertiesController {
   constructor(private readonly properties: AdminPropertiesService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Listado para moderación (p. ej. ?status=in_review).' })
-  list(@Query() query: AdminPropertiesQueryDto): Promise<Paginated<AdminPropertyDto>> {
+  @ApiOperation({ summary: 'Listado de administración con filtros, orden y hasta 100 por página. 400 invalid_range.' })
+  list(@Query() query: AdminPropertiesQueryDto): Promise<Paginated<AdminPropertyListItemDto>> {
     return this.properties.list(query);
+  }
+
+  // Antes de `:id`: si no, «stats» se interpretaría como un identificador.
+  @Get('stats')
+  @ApiOperation({ summary: 'Total de anuncios y recuento por estado (sin filtros).' })
+  stats(): Promise<AdminPropertyStatsDto> {
+    return this.properties.stats();
+  }
+
+  @Post('bulk/preview')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cuántos anuncios abarca la selección y cuántos admiten la acción. No modifica nada.' })
+  previewBulk(@Body() dto: BulkPreviewDto): Promise<BulkPreviewResultDto> {
+    return this.properties.previewBulk(dto);
+  }
+
+  @Post('bulk')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Aplica la acción anuncio por anuncio (máx. 500). 409 bulk_scope_changed; 400 bulk_too_large.' })
+  runBulk(@CurrentUser() admin: AuthenticatedUser, @Body() dto: BulkActionDto): Promise<BulkResultDto> {
+    return this.properties.runBulk(admin.id, dto);
   }
 
   @Get(':id')
@@ -25,16 +53,29 @@ export class AdminPropertiesController {
     return this.properties.findOne(id);
   }
 
+  @Get(':id/history')
+  @ApiOperation({ summary: 'Historial de estados, más reciente primero (máx. 100).' })
+  history(@Param('id', ParsePropertyIdPipe) id: string): Promise<PropertyHistoryItemDto[]> {
+    return this.properties.history(id);
+  }
+
   @Post(':id/review')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Aprueba, rechaza o pide cambios. Notifica al anunciante.' })
-  review(@Param('id', ParsePropertyIdPipe) id: string, @Body() dto: ReviewPropertyDto): Promise<AdminPropertyDto> {
-    return this.properties.review(id, dto);
+  @ApiOperation({ summary: 'Aprueba, rechaza o pide cambios. Notifica al anunciante. 409 stale_property.' })
+  review(@CurrentUser() admin: AuthenticatedUser, @Param('id', ParsePropertyIdPipe) id: string, @Body() dto: ReviewPropertyDto): Promise<AdminPropertyDto> {
+    return this.properties.review(admin.id, id, dto);
+  }
+
+  @Post(':id/status')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Pausa o reactiva un anuncio. Notifica al anunciante. 409 stale_property, owner_not_active.' })
+  changeStatus(@CurrentUser() admin: AuthenticatedUser, @Param('id', ParsePropertyIdPipe) id: string, @Body() dto: ChangeAdminStatusDto): Promise<AdminPropertyDto> {
+    return this.properties.changeStatus(admin.id, id, dto);
   }
 
   @Patch(':id/highlight')
   @ApiOperation({ summary: 'Marca un anuncio como destacado y/o define su distintivo.' })
-  highlight(@Param('id', ParsePropertyIdPipe) id: string, @Body() dto: UpdateHighlightDto): Promise<AdminPropertyDto> {
-    return this.properties.updateHighlight(id, dto);
+  highlight(@CurrentUser() admin: AuthenticatedUser, @Param('id', ParsePropertyIdPipe) id: string, @Body() dto: UpdateHighlightDto): Promise<AdminPropertyDto> {
+    return this.properties.updateHighlight(admin.id, id, dto);
   }
 }

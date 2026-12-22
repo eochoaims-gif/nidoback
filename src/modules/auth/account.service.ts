@@ -26,7 +26,7 @@ export class AccountService {
       where: { id: userId },
       select: { id: true, email: true, name: true, role: true, intent: true, region: true, language: true, phone: true, createdAt: true, updatedAt: true },
     });
-    const [advertiser, properties, favorites, notifications, sessions, files] = await Promise.all([
+    const [advertiser, properties, favorites, notifications, sessions, files, termsAcceptances] = await Promise.all([
       this.prisma.advertiserProfile.findUnique({
         where: { userId },
         include: {
@@ -51,6 +51,7 @@ export class AccountService {
         where: { ownerId: userId },
         select: { originalName: true, mimeType: true, size: true, visibility: true, createdAt: true, storageKey: true },
       }),
+      this.prisma.termsAcceptance.findMany({ where: { userId }, select: { version: true, acceptedAt: true }, orderBy: { acceptedAt: 'asc' } }),
     ]);
 
     return {
@@ -58,6 +59,7 @@ export class AccountService {
       version: EXPORT_FORMAT_VERSION,
       exportedAt: new Date().toISOString(),
       user,
+      termsAcceptances,
       advertiser: advertiser && { ...advertiser, id: undefined, userId: undefined, planId: undefined },
       properties: properties.map(({ media, ...property }) => ({
         ...property,
