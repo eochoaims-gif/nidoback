@@ -1,0 +1,7 @@
+# Reglas por defecto de Gitleaks. Solo se exceptúa un valor de ejemplo, comprobado a mano.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Clave de suscripción push ficticia de las pruebas e2e: no da acceso a nada"
+regexes = ['''^tBHItJI5svbpez7KI4CCXg$''']
