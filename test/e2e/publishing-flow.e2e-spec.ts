@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import request from 'supertest';
 import { bearer, client, errorCode, errorReason, PNG_1PX, register, type Session } from './support/api';
 import { adminSession, completeListing, expectStatus, listingInReview, publishedListing, verifiedAdvertiser } from './support/flows';
@@ -221,6 +223,32 @@ describe('Del registro del anunciante al catálogo público (e2e)', () => {
     await expectStatus(api.delete(`/advertiser/properties/${id}`).set(auth), 204);
     expect(await t.prisma.storedFile.count({ where: { storageKey: { in: keys } } })).toBe(0);
     for (const key of keys) expect((await request(t.http).get(`/media/${key}`)).status).toBe(404);
+  });
+
+  it('cada anuncio guarda sus archivos en su propia carpeta, también al duplicarlo', async () => {
+    const api = client(t);
+    const advertiser = await verifiedAdvertiser(t, admin, 'starter');
+    const auth = bearer(advertiser.accessToken);
+    const id = (await expectStatus(api.post('/advertiser/properties').set(auth).send(completeListing({ title: 'Con carpeta' })), 201)).body.id as string;
+    const media = `/advertiser/properties/${id}/media`;
+    await expectStatus(api.post(media).set(auth).field('kind', 'image').attach('file', PNG_1PX, { filename: 'a.png', contentType: 'image/png' }), 201);
+    await expectStatus(api.post(media).set(auth).field('kind', 'document').attach('file', Buffer.from('%PDF-1.4\n%%EOF\n'), { filename: 'plano.pdf', contentType: 'application/pdf' }), 201);
+
+    const foldersOf = async (propertyId: string) =>
+      (await t.prisma.storedFile.findMany({ where: { propertyMedia: { propertyId } } })).map((file) => file.storageKey.slice(0, file.storageKey.lastIndexOf('/'))).sort();
+    expect(await foldersOf(id)).toEqual([`properties/${id}/documents`, `properties/${id}/images`]);
+
+    const copyId = (await expectStatus(api.post(`/advertiser/properties/${id}/duplicate`).set(auth), 201)).body.id as string;
+    expect(copyId).not.toBe(id);
+    expect(await foldersOf(copyId)).toEqual([`properties/${copyId}/documents`, `properties/${copyId}/images`]);
+
+    // Borrar el original quita su carpeta y no toca la de la copia.
+    const root = process.env.STORAGE_LOCAL_DIR!;
+    const exists = (visibility: string, propertyId: string) => existsSync(join(root, visibility, 'properties', propertyId));
+    expect([exists('public', id), exists('private', id)]).toEqual([true, true]);
+    await expectStatus(api.delete(`/advertiser/properties/${id}`).set(auth), 204);
+    expect([exists('public', id), exists('private', id)]).toEqual([false, false]);
+    expect([exists('public', copyId), exists('private', copyId)]).toEqual([true, true]);
   });
 
   it('subida directa de vídeos: con almacenamiento local responde que no está disponible', async () => {

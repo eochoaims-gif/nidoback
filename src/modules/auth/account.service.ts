@@ -3,6 +3,7 @@ import { Role } from '../../generated/prisma/client';
 import { SecurityEvents } from '../../common/security/security-events.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { FilesService } from '../storage/files.service';
+import { propertyFolder } from '../storage/upload-policies';
 import { PasswordHasher } from './password-hasher.service';
 
 /** Versión del formato de exportación (cambiar si cambia la estructura). */
@@ -109,8 +110,9 @@ export class AccountService {
 
   private async erase(userId: string): Promise<void> {
     const files = await this.prisma.storedFile.findMany({ where: { ownerId: userId }, select: { storageKey: true, visibility: true } });
+    const properties = await this.prisma.property.findMany({ where: { ownerId: userId }, select: { id: true } });
     // Todo lo demás se borra en cascada (ver relaciones `onDelete: Cascade` del esquema).
     await this.prisma.user.delete({ where: { id: userId } });
-    await this.files.purgeStorage(files);
+    await this.files.purgeStorage(files, properties.map(({ id }) => propertyFolder(id)));
   }
 }

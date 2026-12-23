@@ -20,7 +20,9 @@ const VIDEO_EXTENSIONS = new Set(['.mp4', '.webm', '.mov']);
  * - Archivos `private` (documentos de verificación): tipo `authenticated`. Solo se leen con un enlace de
  *   descarga privada firmado que genera el servidor; nunca se exponen al cliente (la API los reenvía tras comprobar permisos).
  * - Los PDF y demás se guardan como `raw` (sin transformaciones).
- * Las claves son las mismas que en disco (`properties/images/<uuid>.jpg`), bajo `CLOUDINARY_FOLDER`.
+ * Las claves son las mismas que en disco (`properties/<anuncio>/images/<uuid>.webp`), bajo `CLOUDINARY_FOLDER`.
+ * - `asset_folder` coloca el archivo en su carpeta de la Media Library: con carpetas dinámicas, el
+ *   `public_id` por sí solo no crea carpetas.
  */
 @Injectable()
 export class CloudinaryStorage extends StorageProvider {
@@ -44,6 +46,7 @@ export class CloudinaryStorage extends StorageProvider {
     const { publicId, resourceType } = this.locate(key);
     const options: UploadApiOptions = {
       public_id: publicId,
+      asset_folder: posix.dirname(publicId),
       resource_type: resourceType,
       type: this.deliveryType(visibility),
       overwrite: false,
@@ -70,8 +73,20 @@ export class CloudinaryStorage extends StorageProvider {
     await cloudinary.uploader.destroy(publicId, { resource_type: resourceType, type: this.deliveryType(visibility), invalidate: true });
   }
 
+  async removeEmptyFolder(folder: string): Promise<void> {
+    if (!folder || folder.includes('..') || folder.startsWith('/')) throw new Error('Carpeta de almacenamiento no válida.');
+    try {
+      // Cloudinary rechaza la operación si queda algún archivo dentro.
+      await cloudinary.api.delete_folder(this.folder ? `${this.folder}/${folder}` : folder);
+    } catch (error) {
+      const failure = (error as { error?: { http_code?: number; message?: string } })?.error;
+      if (failure?.http_code === 404) return;
+      throw new Error(failure?.message ?? String(error));
+    }
+  }
+
   /**
-   * Firma una subida directa. La firma fija el public_id, el tipo de entrega, los formatos admitidos y
+   * Firma una subida directa. La firma fija el public_id, la carpeta, el tipo de entrega, los formatos admitidos y
    * prohíbe sobrescribir: el navegador no puede cambiar dónde ni qué sube. Válida 1 hora (Cloudinary).
    */
   override createDirectUpload(key: string, visibility: FileVisibility, allowedFormats: string[]): DirectUploadTicket {
@@ -79,6 +94,7 @@ export class CloudinaryStorage extends StorageProvider {
     const timestamp = Math.floor(Date.now() / 1000);
     const params = {
       public_id: publicId,
+      asset_folder: posix.dirname(publicId),
       timestamp,
       type: this.deliveryType(visibility),
       overwrite: false,
@@ -139,7 +155,7 @@ export class CloudinaryStorage extends StorageProvider {
     return visibility === FileVisibility.public ? 'upload' : 'authenticated';
   }
 
-  /** `properties/images/abc.jpg` → `nido-dev/properties/images/abc` (imagen). Los `raw` conservan la extensión. */
+  /** `properties/<id>/images/abc.jpg` → `nido-dev/properties/<id>/images/abc` (imagen). Los `raw` conservan la extensión. */
   locate(key: string): { publicId: string; resourceType: ResourceType; extension: string } {
     if (key.includes('..') || key.startsWith('/')) throw new Error('Clave de almacenamiento no válida.');
     const extension = posix.extname(key).toLowerCase();

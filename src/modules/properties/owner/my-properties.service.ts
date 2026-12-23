@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { DomainEvents, PropertySubmittedEvent, PropertyWithdrawnEvent } from '../../../common/events/domain-events';
 import { OutboxService } from '../../outbox/outbox.service';
@@ -6,7 +7,7 @@ import { paginate, type Paginated } from '../../../common/dto/pagination.dto';
 import { createSlug } from '../../../common/utils/slug';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { FilesService, type DirectUploadDto, type DirectUploadRequest } from '../../storage/files.service';
-import { UploadPolicies, type UploadPolicy } from '../../storage/upload-policies';
+import { propertyFolder, propertyMediaPolicy } from '../../storage/upload-policies';
 import { AdvertiserEligibilityService, type ListingQuota } from '../advertiser-eligibility.service';
 import { diffLiveEdit, LIVE_STATUSES, type ReviewField } from '../domain/live-edit.policy';
 import { ownerHistoryAction, recordPropertyHistory } from '../domain/property-history';
@@ -17,11 +18,6 @@ import type { MyPropertiesQueryDto } from './dto/property-input.dto';
 import { toPropertyData, type AdvertiserPropertyInputDto, type ReorderMediaContractDto } from './dto/advertiser-property-input.dto';
 
 const MEDIA_LIMITS: Record<MediaKind, number> = { image: 30, video: 3, document: 10 };
-const MEDIA_POLICIES: Record<MediaKind, UploadPolicy> = {
-  image: UploadPolicies.propertyImage,
-  video: UploadPolicies.propertyVideo,
-  document: UploadPolicies.propertyDocument,
-};
 
 export interface OwnerSummaryDto {
   total: number;
@@ -151,18 +147,20 @@ export class MyPropertiesService {
       this.prisma.property.delete({ where: { id } }),
       this.prisma.storedFile.deleteMany({ where: { id: { in: files.map((file) => file.id) } } }),
     ]);
-    await this.files.purgeStorage(files);
+    await this.files.purgeStorage(files, [propertyFolder(id)]);
   }
 
   /** Copia el anuncio (datos y archivos) como un nuevo borrador. */
   async duplicate(ownerId: string, id: string): Promise<AdvertiserPropertyDto> {
     const source = await this.load(ownerId, id);
+    // El id se decide antes de copiar: los archivos van a la carpeta del anuncio nuevo.
+    const copyId = randomUUID();
     const copiedFiles: StoredFile[] = [];
     try {
       const media: Prisma.PropertyMediaCreateWithoutPropertyInput[] = [];
       for (const item of source.media) {
         if (item.file) {
-          const file = await this.files.duplicate(item.file, ownerId);
+          const file = await this.files.duplicate(item.file, ownerId, propertyMediaPolicy(item.kind, copyId).folder);
           copiedFiles.push(file);
           media.push({ kind: item.kind, position: item.position, file: { connect: { id: file.id } } });
         } else {
@@ -174,7 +172,7 @@ export class MyPropertiesService {
         moderationNote: _m, featured: _f, badge: _b, media: _media, owner: _owner, virtualTour: _tour, ...fields
       } = source;
       const copy = await this.prisma.property.create({
-        data: { ...fields, slug: createSlug(source.title), status: PropertyStatus.draft, owner: { connect: { id: ownerId } }, media: { create: media } },
+        data: { ...fields, id: copyId, slug: createSlug(source.title), status: PropertyStatus.draft, owner: { connect: { id: ownerId } }, media: { create: media } },
         include: propertyInclude,
       });
       return this.mapper.toAdvertiser(copy);
@@ -234,7 +232,7 @@ export class MyPropertiesService {
 
   async addMedia(ownerId: string, id: string, kind: MediaKind, upload: Express.Multer.File | undefined): Promise<PropertyMediaDto> {
     const count = await this.assertCanAddMedia(ownerId, id, kind);
-    const file = await this.files.store(ownerId, upload, MEDIA_POLICIES[kind]);
+    const file = await this.files.store(ownerId, upload, propertyMediaPolicy(kind, id));
     return this.attachMedia(ownerId, id, kind, count, file);
   }
 
@@ -245,12 +243,12 @@ export class MyPropertiesService {
    */
   async startDirectUpload(ownerId: string, id: string, declared: DirectUploadRequest): Promise<DirectUploadDto> {
     await this.assertCanAddMedia(ownerId, id, MediaKind.video);
-    return this.files.createDirectUpload(ownerId, MEDIA_POLICIES.video, declared, directUploadContext(id));
+    return this.files.createDirectUpload(ownerId, propertyMediaPolicy(MediaKind.video, id), declared, directUploadContext(id));
   }
 
   async completeDirectUpload(ownerId: string, id: string, uploadToken: string): Promise<PropertyMediaDto> {
     const count = await this.assertCanAddMedia(ownerId, id, MediaKind.video);
-    const file = await this.files.completeDirectUpload(ownerId, MEDIA_POLICIES.video, uploadToken, directUploadContext(id));
+    const file = await this.files.completeDirectUpload(ownerId, propertyMediaPolicy(MediaKind.video, id), uploadToken, directUploadContext(id));
     return this.attachMedia(ownerId, id, MediaKind.video, count, file);
   }
 

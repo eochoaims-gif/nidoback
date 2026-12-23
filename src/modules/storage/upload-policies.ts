@@ -1,8 +1,8 @@
-import { FileVisibility } from '../../generated/prisma/client';
+import { FileVisibility, MediaKind } from '../../generated/prisma/client';
 import type { ImageOutput } from './image-optimizer';
 
-export interface UploadPolicy {
-  folder: string;
+/** Reglas de un tipo de archivo, sin decir dónde se guarda. */
+export interface UploadRules {
   visibility: FileVisibility;
   maxBytes: number;
   /** mime → extensión guardada. */
@@ -11,11 +11,14 @@ export interface UploadPolicy {
   imageOutput?: ImageOutput;
 }
 
+export interface UploadPolicy extends UploadRules {
+  folder: string;
+}
+
 const MB = 1024 * 1024;
 
 export const UploadPolicies = {
   propertyImage: {
-    folder: 'properties/images',
     visibility: FileVisibility.public,
     maxBytes: 10 * MB,
     allowed: { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' },
@@ -23,13 +26,11 @@ export const UploadPolicies = {
     imageOutput: { format: 'webp', quality: 82, maxDimension: 2560, maxInputPixels: 50_000_000 },
   },
   propertyVideo: {
-    folder: 'properties/videos',
     visibility: FileVisibility.public,
     maxBytes: 100 * MB,
     allowed: { 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov' },
   },
   propertyDocument: {
-    folder: 'properties/documents',
     visibility: FileVisibility.private,
     maxBytes: 20 * MB,
     allowed: { 'application/pdf': '.pdf' },
@@ -40,7 +41,24 @@ export const UploadPolicies = {
     maxBytes: 15 * MB,
     allowed: { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png' },
   },
-} as const satisfies Record<string, UploadPolicy>;
+} as const satisfies Record<string, UploadRules & { folder?: string }>;
+
+const PROPERTY_MEDIA: Record<MediaKind, { subfolder: string; rules: UploadRules }> = {
+  image: { subfolder: 'images', rules: UploadPolicies.propertyImage },
+  video: { subfolder: 'videos', rules: UploadPolicies.propertyVideo },
+  document: { subfolder: 'documents', rules: UploadPolicies.propertyDocument },
+};
+
+/** Carpeta de un anuncio. Usa el id, nunca el título ni la dirección: es estable y no revela datos en la URL. */
+export function propertyFolder(propertyId: string): string {
+  return `properties/${propertyId}`;
+}
+
+/** `properties/<id>/images`, `/videos` o `/documents`, con las reglas de cada tipo. */
+export function propertyMediaPolicy(kind: MediaKind, propertyId: string): UploadPolicy {
+  const { subfolder, rules } = PROPERTY_MEDIA[kind];
+  return { ...rules, folder: `${propertyFolder(propertyId)}/${subfolder}` };
+}
 
 /** Límite global de multer (el mayor de las políticas); cada política aplica el suyo. */
 export const MAX_UPLOAD_BYTES = 100 * MB;

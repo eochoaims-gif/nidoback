@@ -4,6 +4,7 @@ import { FileVisibility } from '../../generated/prisma/client';
 const uploads: Array<{ options: Record<string, unknown>; data: Buffer }> = [];
 const destroy = jest.fn().mockResolvedValue({ result: 'ok' });
 const resource = jest.fn();
+const deleteFolder = jest.fn();
 jest.mock('cloudinary', () => {
   const actual = jest.requireActual('cloudinary');
   return {
@@ -11,7 +12,7 @@ jest.mock('cloudinary', () => {
       config: actual.v2.config,
       url: actual.v2.url,
       utils: actual.v2.utils,
-      api: { resource: (...args: unknown[]) => resource(...args) },
+      api: { resource: (...args: unknown[]) => resource(...args), delete_folder: (...args: unknown[]) => deleteFolder(...args) },
       uploader: {
         upload_stream: (options: Record<string, unknown>, callback: (error?: { message: string }) => void) => ({
           end: (data: Buffer) => {
@@ -36,6 +37,17 @@ describe('CloudinaryStorage', () => {
     destroy.mockClear();
   });
 
+  it('quita la carpeta vacía de un anuncio; si no existe no falla y si tiene archivos avisa', async () => {
+    deleteFolder.mockResolvedValueOnce({});
+    await storage.removeEmptyFolder('properties/a1');
+    expect(deleteFolder).toHaveBeenCalledWith('nido-test/properties/a1');
+    deleteFolder.mockRejectedValueOnce({ error: { http_code: 404 } });
+    await expect(storage.removeEmptyFolder('properties/a1')).resolves.toBeUndefined();
+    deleteFolder.mockRejectedValueOnce({ error: { http_code: 400, message: 'Folder is not empty' } });
+    await expect(storage.removeEmptyFolder('properties/a1')).rejects.toThrow('Folder is not empty');
+    await expect(storage.removeEmptyFolder('')).rejects.toThrow();
+  });
+
   it('clasifica por extensión y guarda bajo la carpeta del entorno', () => {
     expect(storage.locate('properties/images/a.jpg')).toEqual({ publicId: 'nido-test/properties/images/a', resourceType: 'image', extension: '.jpg' });
     expect(storage.locate('properties/videos/b.mp4')).toMatchObject({ publicId: 'nido-test/properties/videos/b', resourceType: 'video' });
@@ -46,7 +58,7 @@ describe('CloudinaryStorage', () => {
   it('sube las fotos públicas como upload y los documentos privados como authenticated', async () => {
     await storage.save('properties/images/a.jpg', Buffer.from('x'), FileVisibility.public);
     await storage.save('advertisers/documents/c.pdf', Buffer.from('y'), FileVisibility.private);
-    expect(uploads[0].options).toMatchObject({ public_id: 'nido-test/properties/images/a', resource_type: 'image', type: 'upload', overwrite: false });
+    expect(uploads[0].options).toMatchObject({ public_id: 'nido-test/properties/images/a', asset_folder: 'nido-test/properties/images', resource_type: 'image', type: 'upload', overwrite: false });
     expect(uploads[1].options).toMatchObject({ public_id: 'nido-test/advertisers/documents/c.pdf', resource_type: 'raw', type: 'authenticated' });
   });
 
@@ -84,7 +96,7 @@ describe('CloudinaryStorage', () => {
   it('firma una subida directa que fija destino, formatos y prohíbe sobrescribir', () => {
     const ticket = storage.createDirectUpload('properties/videos/v.mp4', FileVisibility.public, ['mp4', 'webm', 'mov']);
     expect(ticket.url).toBe('https://api.cloudinary.com/v1_1/demo-cloud/video/upload');
-    expect(ticket.fields).toMatchObject({ public_id: 'nido-test/properties/videos/v', type: 'upload', overwrite: 'false', allowed_formats: 'mp4,webm,mov', api_key: '123' });
+    expect(ticket.fields).toMatchObject({ public_id: 'nido-test/properties/videos/v', asset_folder: 'nido-test/properties/videos', type: 'upload', overwrite: 'false', allowed_formats: 'mp4,webm,mov', api_key: '123' });
     expect(ticket.fields).not.toHaveProperty('api_secret');
     expect(JSON.stringify(ticket)).not.toContain('secreto');
     // La firma corresponde exactamente a esos parámetros (Cloudinary rechaza cualquier cambio).

@@ -1,7 +1,7 @@
 import { FileVisibility } from '../../generated/prisma/client';
 import { FilesService } from './files.service';
 import { StorageProvider, type DirectUploadTicket, type StoredObjectInfo } from './storage.provider';
-import { UploadPolicies } from './upload-policies';
+import { propertyMediaPolicy } from './upload-policies';
 
 class FakeStorage extends StorageProvider {
   objects = new Map<string, StoredObjectInfo>();
@@ -12,6 +12,7 @@ class FakeStorage extends StorageProvider {
     this.deleted.push(key);
     this.objects.delete(key);
   }
+  removeEmptyFolder = jest.fn();
   publicUrl(key: string): string {
     return `https://cdn/${key}`;
   }
@@ -23,7 +24,7 @@ class FakeStorage extends StorageProvider {
   }
 }
 
-const policy = UploadPolicies.propertyVideo;
+const policy = propertyMediaPolicy('video', 'anuncio-1');
 const declared = { fileName: 'tour.mp4', mimeType: 'video/mp4', size: 5_000_000 };
 
 function setup() {
@@ -51,7 +52,7 @@ describe('FilesService: subida directa', () => {
     const { files, storage, created } = setup();
     const { upload, uploadToken } = files.createDirectUpload('u1', policy, declared, 'ctx');
     const key = upload.fields.key;
-    expect(key).toMatch(/^properties\/videos\/[0-9a-f-]{36}\.mp4$/);
+    expect(key).toMatch(/^properties\/anuncio-1\/videos\/[0-9a-f-]{36}\.mp4$/);
     storage.objects.set(key, { bytes: 4_321_000, format: 'mp4' });
 
     const file = await files.completeDirectUpload('u1', policy, uploadToken, 'ctx');
@@ -65,6 +66,7 @@ describe('FilesService: subida directa', () => {
     storage.objects.set(upload.fields.key, { bytes: 10, format: 'mp4' });
     await expect(files.completeDirectUpload('otro', policy, uploadToken, 'ctx')).rejects.toMatchObject({ status: 400 });
     await expect(files.completeDirectUpload('u1', policy, uploadToken, 'otro-anuncio')).rejects.toMatchObject({ status: 400 });
+    await expect(files.completeDirectUpload('u1', propertyMediaPolicy('video', 'anuncio-2'), uploadToken, 'ctx')).rejects.toMatchObject({ status: 400 });
     const [payload, mac] = uploadToken.split('.');
     const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(payload, 'base64url').toString()), o: 'u2' })).toString('base64url');
     await expect(files.completeDirectUpload('u2', policy, `${forged}.${mac}`, 'ctx')).rejects.toMatchObject({ status: 400 });

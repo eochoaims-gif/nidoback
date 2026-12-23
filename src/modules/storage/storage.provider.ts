@@ -13,6 +13,9 @@ export abstract class StorageProvider {
   /** URL pública; solo válida para archivos `public`. */
   abstract publicUrl(key: string): string;
 
+  /** Quita una carpeta ya vacía y sus subcarpetas vacías. Nunca borra archivos; si no existe, no hace nada. */
+  abstract removeEmptyFolder(folder: string): Promise<void>;
+
   /**
    * Subida directa desde el navegador al proveedor (sin pasar el archivo por la memoria de la API).
    * Capacidad opcional: `null` si el proveedor no la ofrece (p. ej. el disco local).

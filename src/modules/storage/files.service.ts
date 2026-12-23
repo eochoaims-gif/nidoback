@@ -189,12 +189,12 @@ export class FilesService {
     }
   }
 
-  /** Copia física de un archivo (p. ej., al duplicar un anuncio). */
-  async duplicate(file: StoredFile, ownerId: string): Promise<StoredFile> {
+  /** Copia física de un archivo en la carpeta indicada (p. ej., la del anuncio duplicado). */
+  async duplicate(file: StoredFile, ownerId: string, folder: string): Promise<StoredFile> {
     const stream = await this.storage.read(file.storageKey, file.visibility);
     const chunks: Buffer[] = [];
     for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string));
-    const storageKey = `${posix.dirname(file.storageKey)}/${randomUUID()}${posix.extname(file.storageKey)}`;
+    const storageKey = `${folder}/${randomUUID()}${posix.extname(file.storageKey)}`;
     await this.storage.save(storageKey, Buffer.concat(chunks), file.visibility);
     return this.prisma.storedFile.create({
       data: { ownerId, storageKey, visibility: file.visibility, originalName: file.originalName, mimeType: file.mimeType, size: file.size },
@@ -209,13 +209,20 @@ export class FilesService {
     });
   }
 
-  /** Borra solo los archivos físicos (los registros ya se eliminaron en cascada). */
-  async purgeStorage(files: Pick<StoredFile, 'storageKey' | 'visibility'>[]): Promise<void> {
+  /** Borra solo los archivos físicos (los registros ya se eliminaron en cascada) y las carpetas que queden vacías. */
+  async purgeStorage(files: Pick<StoredFile, 'storageKey' | 'visibility'>[], folders: string[]): Promise<void> {
     // Un fallo del proveedor no deshace el borrado del anuncio, pero queda registrado para limpiar el archivo huérfano.
     await Promise.all(
       files.map((file) =>
         this.storage.delete(file.storageKey, file.visibility).catch((error: unknown) => {
           this.logger.warn(`No se pudo borrar ${file.storageKey}: ${String(error)}`);
+        }),
+      ),
+    );
+    await Promise.all(
+      folders.map((folder) =>
+        this.storage.removeEmptyFolder(folder).catch((error: unknown) => {
+          this.logger.warn(`No se pudo quitar la carpeta ${folder}: ${String(error)}`);
         }),
       ),
     );

@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { FileVisibility } from '../../generated/prisma/client';
+import { FileVisibility } from '../../generated/prisma/client';
 import { createReadStream } from 'node:fs';
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import type { Readable } from 'node:stream';
 import type { EnvironmentVariables } from '../../config/env.validation';
@@ -42,6 +42,25 @@ export class LocalDiskStorage extends StorageProvider {
 
   async delete(key: string, visibility: FileVisibility): Promise<void> {
     await rm(this.pathFor(key, visibility), { force: true });
+  }
+
+  async removeEmptyFolder(folder: string): Promise<void> {
+    for (const visibility of Object.values(FileVisibility)) await this.pruneEmpty(this.pathFor(folder, visibility));
+  }
+
+  /** Devuelve si la carpeta ha desaparecido (o no existía). */
+  private async pruneEmpty(path: string): Promise<boolean> {
+    const entries = await readdir(path, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!entries) return true;
+    let empty = true;
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !(await this.pruneEmpty(resolve(path, entry.name)))) empty = false;
+    }
+    if (empty) await rmdir(path);
+    return empty;
   }
 
   publicUrl(key: string): string {

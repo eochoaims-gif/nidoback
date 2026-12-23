@@ -45,8 +45,9 @@ async function main(): Promise<number> {
   console.log(`Almacenamiento: ${env.STORAGE_DRIVER}${env.STORAGE_DRIVER === 'cloudinary' ? ` (carpeta ${env.CLOUDINARY_FOLDER})` : ''}`);
 
   const id = randomUUID();
-  const image = `_healthcheck/${id}.png`;
-  const document = `_healthcheck/${id}.pdf`;
+  const folder = `_healthcheck/${id}`;
+  const image = `${folder}/images/${id}.png`;
+  const document = `${folder}/documents/${id}.pdf`;
   let failures = 0;
   const check = async (name: string, action: () => Promise<boolean>) => {
     try {
@@ -78,6 +79,7 @@ async function main(): Promise<number> {
       await storage.delete(document, FileVisibility.private);
       return true;
     });
+    await check('quitar la carpeta vacía', async () => (await storage.removeEmptyFolder(folder), true));
   }
   console.log(failures ? `\n${failures} comprobación(es) fallida(s).` : '\nAlmacenamiento correcto.');
   return failures ? 1 : 0;

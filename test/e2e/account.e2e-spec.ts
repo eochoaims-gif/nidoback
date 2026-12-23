@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import request from 'supertest';
 import { bearer, client, errorCode, errorReason, login, type Session } from './support/api';
 import { adminSession, expectStatus, publishedListing, verifiedAdvertiser } from './support/flows';
@@ -25,7 +27,7 @@ describe('Cuenta: exportación y eliminación de datos (e2e)', () => {
     expect(res.body).toMatchObject({ format: 'nido-account-export', version: 1, user: { email: advertiser.email } });
     expect(res.body.advertiser.verificationStatus).toBe('approved');
     expect(res.body.properties).toHaveLength(1);
-    expect(res.body.properties[0].media[0].file.url).toMatch(/\/media\/properties\/images\/.+\.webp$/);
+    expect(res.body.properties[0].media[0].file.url).toMatch(/\/media\/properties\/[0-9a-f-]{36}\/images\/.+\.webp$/);
     expect(res.body.sessions.length).toBeGreaterThan(0);
     // Documento privado: metadatos sí, enlace no.
     expect(res.body.files.find((file: { visibility: string }) => file.visibility === 'private').url).toBeNull();
@@ -58,6 +60,8 @@ describe('Cuenta: exportación y eliminación de datos (e2e)', () => {
     expect(await t.prisma.storedFile.count({ where: { ownerId: advertiser.userId } })).toBe(0);
     expect(await t.prisma.property.count({ where: { ownerId: advertiser.userId } })).toBe(0);
     expect((await request(t.http).get(`/media/${photo.storageKey}`)).status).toBe(404);
+    // Tampoco queda la carpeta vacía del anuncio.
+    expect(existsSync(join(process.env.STORAGE_LOCAL_DIR!, 'public', dirname(photo.storageKey)))).toBe(false);
     expect((await api.get(`/properties/${slug}`)).status).toBe(404);
     // El token ya no sirve y no se puede volver a entrar.
     expect((await api.get('/users/me').set(auth)).status).toBe(401);

@@ -317,6 +317,8 @@ Las subidas pasan siempre por la API, que valida el tipo real del archivo (firma
 
 **Fotos de anuncios → WebP.** Se aceptan JPG, PNG, WebP y AVIF (máx. 10 MB), y antes de guardarlas el servidor (`ImageOptimizer`, con sharp) las convierte siempre a WebP con calidad 82, reduce el lado mayor a 2560 px, las endereza según la orientación EXIF y elimina todos los metadatos, ubicación GPS incluida. Rechaza las de más de 50 megapíxeles (413) y las dañadas (415). Procesa una imagen a la vez para no agotar la memoria. La respuesta y la base de datos guardan `image/webp`, el tamaño final y el nombre con `.webp`. No se convierten los vídeos, los documentos de verificación (se conservan íntegros) ni los archivos ya subidos. Al ser independiente del proveedor, sirve igual para disco, Cloudinary o un futuro S3. Ajustes en `UploadPolicies.propertyImage.imageOutput`.
 
+**Una carpeta por anuncio.** Los archivos se guardan en `properties/<id del anuncio>/images`, `/videos` y `/documents`, con nombre aleatorio (el original queda en la base de datos). Se usa el id y no el título ni la dirección, porque es estable y no revela datos en la URL. Las copias de un anuncio van a la carpeta de la copia, y al borrar un anuncio o una cuenta se quitan también las carpetas vacías. La privacidad es de cada archivo, no de la carpeta. Los documentos de verificación siguen en `verification/`. Los archivos anteriores a este cambio conservan su ruta.
+
 Configurar Cloudinary (en `.env`, nunca en el repositorio):
 
 ```bash
