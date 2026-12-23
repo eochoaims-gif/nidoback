@@ -513,3 +513,26 @@ model PushSubscription {
 
   @@index([userId])
 }
+
+/// Registro de auditoría de seguridad (ISO/IEC 25010: responsabilidad y no repudio). Solo inserción: un disparador
+/// impide modificar filas o borrarlas antes de 365 días. Sin relación con User: debe sobrevivir al borrado de la cuenta.
+model SecurityAuditLog {
+  id        String   @id @default(uuid())
+  /// SecurityEvent (src/common/security/security-events.service.ts).
+  event     String
+  /// Cuenta afectada.
+  userId    String?
+  /// Quién lo hizo, si no fue la propia cuenta (administración).
+  actorId   String?
+  /// Enmascarado (m***@dominio).
+  email     String?
+  ip        String?
+  path      String?
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([event, createdAt])
+  @@index([userId, createdAt])
+  @@index([actorId, createdAt])
+}

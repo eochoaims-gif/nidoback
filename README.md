@@ -284,6 +284,8 @@ Moderación / anunciante ──(1 transacción: cambio + INSERT OutboxEvent)─�
 
 ## Seguridad (OWASP API Security Top 10 · 2023)
 
+Controles, evidencias y carencias frente a ISO/IEC 25010: [docs/seguridad-iso25010.md](docs/seguridad-iso25010.md).
+
 | Riesgo | Medidas |
 | --- | --- |
 | **API1 · Autorización a nivel de objeto (BOLA/IDOR)** | Anuncios, archivos, documentos, favoritos y notificaciones se buscan siempre filtrando por el dueño del token; un recurso ajeno responde `404` (no revela que existe). Los ids de ruta se validan (`ParseUUIDPipe`, `ParsePropertyIdPipe`). |
@@ -294,11 +296,11 @@ Moderación / anunciante ──(1 transacción: cambio + INSERT OutboxEvent)─�
 | **API6 · Flujos sensibles** | Registro y recuperación limitados; la recuperación responde igual exista o no la cuenta y emite como máximo un enlace por minuto y cuenta. |
 | **API8 · Configuración** | Helmet (HSTS, `nosniff`, `frame-ancestors`, `no-referrer`…), sin `X-Powered-By`, CORS con lista blanca y credenciales, Swagger desactivado en producción, errores sin detalles internos (también los de JSON mal formado). Respuestas autenticadas con `Cache-Control: no-store`. **En producción la API no arranca** con orígenes `http://` o `*`, un `JWT_ACCESS_SECRET` de ejemplo o URLs sin https. |
 | **API9 · Inventario** | API versionada (`/api/v1`) y documentada en `openapi/nido-api.json` (`pnpm openapi`). |
-| **API7 / API10** | La API no descarga URLs indicadas por el usuario ni consume APIs de terceros. |
+| **API7 / API10** | La API no descarga URLs indicadas por el usuario. Solo llama a Cloudinary, a los servicios de Web Push y, si se configura, a Sentry. |
 
 **Contraseñas (ASVS 2.1 / NIST 800-63B):** 8–128 caracteres, sin reglas de composición, pero se rechazan las más filtradas, las triviales (`aaaaaaaa`, `12345678`) y las que contienen el correo o el nombre del usuario (`400 weak_password`, motivos en `details.reasons`).
 
-**Registro de seguridad (A09):** el logger `Security` escribe una línea JSON por evento (`login_failed`, `account_locked`, `login_while_locked`, `refresh_token_reuse`, `session_revoked_token`, `password_changed`, `password_reset_*`, `access_forbidden`) con usuario, IP y ruta. Nunca incluye contraseñas ni tokens; el correo va enmascarado (`m***@dominio`) y los valores se limpian para evitar inyección en logs.
+**Registro de seguridad (A09):** cada evento (`SECURITY_EVENTS` en `security-events.service.ts`) se escribe como una línea JSON en el logger `Security` y como una fila en `SecurityAuditLog`, que no se puede modificar ni borrar antes de 365 días. Los administradores lo consultan en `GET /admin/security-events` (filtros `event`, `userId`, `from`, `to`). Nunca incluye contraseñas ni tokens; el correo va enmascarado (`m***@dominio`) y los valores se limpian para evitar inyección en logs. Si la base falla, el evento queda en el log y la petición sigue.
 
 **Dependencias (`pnpm audit --prod`, 18-12-2026): sin vulnerabilidades conocidas.** Prisma 7.10.1 eliminó el aviso de `deepmerge-ts`; el de `effect` (fijado a 3.20.0 por `@prisma/config`) se corrige con el override `@prisma/config>effect: ^3.22.1` de `pnpm-workspace.yaml` (misma versión mayor). Revise si sigue haciendo falta al actualizar Prisma. Quedan 6 avisos moderados solo en herramientas de desarrollo (`glob`/`minimatch` de Jest y Nest CLI).
 
@@ -364,7 +366,7 @@ Con almacenamiento local, el paso 1 responde 409 `direct_upload_unavailable` y e
 ## Monitorización y CI
 
 - **Errores**: con `SENTRY_DSN` se envían a Sentry los errores 5xx y los fallos no controlados, sin datos personales. Sin la variable no se envía nada.
-- **CI** (`.github/workflows/ci.yml`): en cada push y pull request ejecuta tipos, pruebas unitarias, e2e (contra un PostgreSQL desechable), compilación y auditoría. En Render active *Auto-Deploy: After CI Checks Pass* para no desplegar con CI en rojo.
+- **CI** (`.github/workflows/ci.yml`): en cada push y pull request ejecuta tipos, ESLint, búsqueda de secretos, pruebas unitarias, e2e (contra un PostgreSQL desechable), compilación y auditoría. En Render active *Auto-Deploy: After CI Checks Pass* para no desplegar con CI en rojo.
 
 ## IP real del cliente detrás de proxies
 
@@ -403,6 +405,7 @@ pnpm test:e2e                                    # aplica las migraciones, vací
 | `auth.e2e-spec.ts` | Registro, cookies seguras, credenciales, rotación y reutilización del refresh token, CSRF, logout, cambio y recuperación de contraseña. |
 | `publishing-flow.e2e-spec.ts` | Anunciante → verificación (admin) → plan → anuncio → imagen → moderación → catálogo y ficha; pausar/vender; cupo del plan; rechazo y corrección; favoritos. |
 | `security.e2e-spec.ts` | OWASP: objetos ajenos (404), documentos privados, bloqueo de cuenta, JWT manipulados, 429, asignación masiva, 413/400, firma de archivos, rutas de admin, cabeceras y CORS. |
+| `security-audit.e2e-spec.ts` | Auditoría: quién hizo qué, acceso solo de administración, filas inalterables, conservación y purga de sesiones caducadas. |
 | `database-guard.e2e-spec.ts` | La protección anterior (no se conecta a ninguna base). |
 
 Cada archivo usa su propia instancia de la API, un buzón en memoria (`MemoryMailer`, para leer los enlaces de recuperación), un almacenamiento temporal que se borra al terminar y un límite de peticiones que se reinicia entre pruebas. Los administradores se crean directamente en la base con contraseñas aleatorias.

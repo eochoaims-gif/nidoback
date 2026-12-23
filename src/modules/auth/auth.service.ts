@@ -101,6 +101,7 @@ export class AuthService {
       this.security.record('login_while_blocked', { userId: user.id, ip: meta.ip });
       throw accountBlocked();
     }
+    if (user.role === Role.ADMIN) this.security.record('admin_login', { userId: user.id, ip: meta.ip });
     return this.createSession(user, meta);
   }
 
@@ -142,6 +143,7 @@ export class AuthService {
   async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     if (!(await this.hasher.verify(user.passwordHash, currentPassword))) {
+      this.security.record('password_change_failed', { userId });
       throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'La contraseña actual no es correcta.' });
     }
     assertAcceptablePassword(newPassword, { email: user.email, name: user.name, admin: user.role === Role.ADMIN });

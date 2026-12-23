@@ -114,8 +114,8 @@ export class AdminAdvertisersController {
   @Post('bulk/plan')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Asigna un plan a hasta 100 anunciantes. Los que no lo admiten vuelven en `failed`.' })
-  bulkPlan(@Body() dto: BulkAssignPlanDto): Promise<BulkAssignPlanResultDto> {
-    return this.advertisers.adminBulkAssignPlan(dto.userIds, dto.planId);
+  bulkPlan(@CurrentUser() admin: AuthenticatedUser, @Body() dto: BulkAssignPlanDto): Promise<BulkAssignPlanResultDto> {
+    return this.advertisers.adminBulkAssignPlan(admin.id, dto.userIds, dto.planId);
   }
 
   @Get(':userId')
@@ -125,17 +125,22 @@ export class AdminAdvertisersController {
 
   @Get(':userId/documents/:kind/file')
   async downloadDocument(
+    @CurrentUser() admin: AuthenticatedUser,
     @Param('userId', ParseUUIDPipe) userId: string,
     @Param('kind', new ParseEnumPipe(DocumentKind)) kind: DocumentKind,
   ): Promise<StreamableFile> {
-    const { file, stream } = await this.advertisers.openDocument(userId, kind);
+    const { file, stream } = await this.advertisers.adminOpenDocument(admin.id, userId, kind);
     return toAttachment(stream, file);
   }
 
   @Put(':userId/plan')
   @ApiOperation({ summary: 'Asigna o cambia el plan del anunciante (sin cobro). 409 plan_limit_exceeded si tiene más anuncios activos que el límite.' })
-  assignPlan(@Param('userId', ParseUUIDPipe) userId: string, @Body() dto: SelectPlanDto): Promise<AdminAdvertiserDto> {
-    return this.advertisers.adminAssignPlan(userId, dto.planId);
+  assignPlan(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() dto: SelectPlanDto,
+  ): Promise<AdminAdvertiserDto> {
+    return this.advertisers.adminAssignPlan(admin.id, userId, dto.planId);
   }
 
   @Post(':userId/review')

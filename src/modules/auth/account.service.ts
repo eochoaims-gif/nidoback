@@ -54,6 +54,7 @@ export class AccountService {
       this.prisma.termsAcceptance.findMany({ where: { userId }, select: { version: true, acceptedAt: true }, orderBy: { acceptedAt: 'asc' } }),
     ]);
 
+    this.security.record('account_data_exported', { userId });
     return {
       format: 'nido-account-export',
       version: EXPORT_FORMAT_VERSION,
@@ -85,6 +86,7 @@ export class AccountService {
   async delete(userId: string, password: string): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     if (!(await this.hasher.verify(user.passwordHash, password))) {
+      this.security.record('account_deletion_failed', { userId });
       throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'La contraseña no es correcta.' });
     }
     if (user.role === Role.ADMIN) {
@@ -102,7 +104,7 @@ export class AccountService {
       throw new ForbiddenException({ code: 'ADMIN_ACCOUNT', message: 'Una cuenta de administrador no puede eliminarse desde aquí.' });
     }
     await this.erase(userId);
-    this.security.record('account_deleted_by_admin', { userId, detail: `admin=${adminId} reason=${reason}` });
+    this.security.record('account_deleted_by_admin', { userId, actorId: adminId, detail: `reason=${reason}` });
   }
 
   private async erase(userId: string): Promise<void> {

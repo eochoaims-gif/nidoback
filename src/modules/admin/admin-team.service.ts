@@ -41,7 +41,7 @@ export class AdminTeamService {
         }
         throw error;
       });
-    this.security.record('admin_invited', { userId: user.id, detail: `admin=${adminId}` });
+    this.security.record('admin_invited', { userId: user.id, actorId: adminId });
     return this.issueInvitation(user.id);
   }
 
@@ -53,7 +53,7 @@ export class AdminTeamService {
     if (user.passwordHash !== PENDING_PASSWORD_HASH) {
       throw new ConflictException({ code: 'INVITATION_ALREADY_ACCEPTED', message: 'Este administrador ya activó su cuenta.' });
     }
-    this.security.record('admin_invitation_renewed', { userId, detail: `admin=${adminId}` });
+    this.security.record('admin_invitation_renewed', { userId, actorId: adminId });
     return this.issueInvitation(userId);
   }
 
@@ -79,7 +79,7 @@ export class AdminTeamService {
       await tx.user.update({ where: { id: userId }, data: { role: Role.USER, tokenVersion: { increment: 1 } } });
       await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
     });
-    this.security.record('admin_revoked', { userId, detail: `admin=${adminId} reason=${dto.reason}` });
+    this.security.record('admin_revoked', { userId, actorId: adminId, detail: `reason=${dto.reason}` });
   }
 
   private async issueInvitation(userId: string): Promise<AdminInvitationDto> {

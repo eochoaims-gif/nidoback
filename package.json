@@ -10,6 +10,7 @@
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
     "openapi": "nest build -p tsconfig.openapi.json && node dist-openapi/scripts/generate-openapi.js",
     "test": "jest",
     "test:e2e": "jest --config test/jest-e2e.json --runInBand",
@@ -66,6 +67,8 @@
     "@types/supertest": "^7.2.1",
     "@types/web-push": "^3.6.4",
     "dotenv": "^18.0.10",
+    "eslint": "^10.17.0",
+    "eslint-plugin-security": "^4.2.1",
     "jest": "^29.7.0",
     "prisma": "^7.10.1",
     "source-map-support": "^0.5.21",
@@ -74,7 +77,8 @@
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
     "tsx": "^4.23.16",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0"
   },
   "jest": {
     "moduleFileExtensions": [

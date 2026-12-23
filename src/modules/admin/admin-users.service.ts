@@ -74,7 +74,7 @@ export class AdminUsersService {
       await suspendPublishedByAdmin(tx, userId, adminId, reason, null);
     });
     await this.tokens.revokeAllForUser(userId);
-    this.security.record('account_blocked', { userId, detail: `admin=${adminId} reason=${reason}` });
+    this.security.record('account_blocked', { userId, actorId: adminId, detail: `reason=${reason}` });
     return this.findOne(userId);
   }
 
@@ -82,7 +82,7 @@ export class AdminUsersService {
   async unblock(adminId: string, userId: string, reason: string): Promise<AdminUserDto> {
     await this.assertManageable(userId);
     await this.prisma.user.update({ where: { id: userId }, data: { blockedAt: null, blockedReason: null } });
-    this.security.record('account_unblocked', { userId, detail: `admin=${adminId} reason=${reason}` });
+    this.security.record('account_unblocked', { userId, actorId: adminId, detail: `reason=${reason}` });
     return this.findOne(userId);
   }
 

@@ -1,9 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsLatitude, IsLongitude, IsOptional, IsString, Max, MaxLength, Min,
+  IsArray, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min,
 } from 'class-validator';
-import { MediaKind, Operation, PropertyStatus, PropertyType } from '../../../../generated/prisma/client';
+import { PropertyStatus } from '../../../../generated/prisma/client';
 import { PageQueryDto } from '../../../../common/dto/pagination.dto';
 import { CsvToArray, Trim } from '../../../../common/utils/transformers';
 

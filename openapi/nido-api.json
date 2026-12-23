@@ -1270,7 +1270,7 @@
             "bearer": []
           }
         ],
-        "summary": "Guarda los datos del anuncio (el asistente envía el formulario completo).",
+        "summary": "Guarda los datos del anuncio (el asistente envía el formulario completo). Publicado o pausado: 409 review_required si cambian datos que exigen revisión.",
         "tags": [
           "advertiser-properties"
         ]
@@ -4137,6 +4137,123 @@
           }
         ],
         "summary": "Retira el acceso de administración (la cuenta pasa a usuario). 403 own_account.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/security-events": {
+      "get": {
+        "operationId": "AdminSecurityEventsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 12,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "event",
+            "required": false,
+            "in": "query",
+            "description": "CSV de: login_failed, account_locked, login_while_locked, login_while_blocked, admin_login, refresh_token_reuse, session_revoked_token, password_changed, password_change_failed, password_reset_requested, password_reset_completed, password_reset_invalid_token, access_forbidden, account_deleted, account_deleted_by_admin, account_deletion_failed, account_data_exported, account_blocked, account_unblocked, admin_invited, admin_invitation_renewed, admin_revoked, identity_document_viewed, verification_reviewed, advertiser_plan_assigned.",
+            "schema": {
+              "type": "string",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "login_failed",
+                  "account_locked",
+                  "login_while_locked",
+                  "login_while_blocked",
+                  "admin_login",
+                  "refresh_token_reuse",
+                  "session_revoked_token",
+                  "password_changed",
+                  "password_change_failed",
+                  "password_reset_requested",
+                  "password_reset_completed",
+                  "password_reset_invalid_token",
+                  "access_forbidden",
+                  "account_deleted",
+                  "account_deleted_by_admin",
+                  "account_deletion_failed",
+                  "account_data_exported",
+                  "account_blocked",
+                  "account_unblocked",
+                  "admin_invited",
+                  "admin_invitation_renewed",
+                  "admin_revoked",
+                  "identity_document_viewed",
+                  "verification_reviewed",
+                  "advertiser_plan_assigned"
+                ]
+              }
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "description": "Cuenta afectada o administrador que actuó.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Desde (AAAA-MM-DD, hora suiza, o fecha con hora).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Hasta, incluido.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Registro de auditoría de seguridad, del más reciente al más antiguo (se conserva 365 días).",
         "tags": [
           "admin"
         ]

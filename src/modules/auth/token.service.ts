@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import type { User } from '../../generated/prisma/client';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { EnvironmentVariables } from '../../config/env.validation';
@@ -15,6 +16,7 @@ export interface IssuedRefreshToken {
 }
 
 const REFRESH_TOKEN_BYTES = 48;
+const EXPIRED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Emisión de tokens.
@@ -94,6 +96,13 @@ export class TokenService {
 
   private async revokeFamily(familyId: string): Promise<void> {
     await this.prisma.refreshToken.updateMany({ where: { familyId, revokedAt: null }, data: { revokedAt: new Date() } });
+  }
+
+  /** Las sesiones caducadas guardan IP y navegador: no se conservan más de lo necesario (nLPD). */
+  @Cron(CronExpression.EVERY_DAY_AT_4AM, { name: 'refresh-token-cleanup', timeZone: 'Europe/Zurich' })
+  async purgeExpired(now = new Date()): Promise<number> {
+    const cutoff = new Date(now.getTime() - EXPIRED_RETENTION_MS);
+    return (await this.prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: cutoff } } })).count;
   }
 
   private hash(token: string): string {

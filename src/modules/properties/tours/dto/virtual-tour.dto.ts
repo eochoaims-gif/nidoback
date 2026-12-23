@@ -5,8 +5,8 @@ import {
 } from 'class-validator';
 
 const ID = /^[a-zA-Z0-9_-]{1,60}$/;
-/** URL http(s) o ruta relativa del sitio (p. ej. /virtual-tour/demo/sala.jpg). */
-const PANORAMA_URL = /^(https?:\/\/|\/)[^\s<>"']+$/;
+/** URL https (http solo en localhost) o ruta del propio sitio, p. ej. /virtual-tour/demo/sala.jpg. `//otro-sitio` no vale. */
+export const PANORAMA_URL = /^(https:\/\/|http:\/\/localhost[:/]|\/(?![/\\]))[^\s<>"'\\]+$/;
 
 export class TourConnectionDto {
   @ApiProperty() @IsString() @Matches(ID) targetSceneId!: string;

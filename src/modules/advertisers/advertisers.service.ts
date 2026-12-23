@@ -3,6 +3,7 @@ import { AdvertiserKind, DocumentKind, Prisma, Role, VerificationStatus } from '
 import { paginate, type Paginated } from '../../common/dto/pagination.dto';
 import { DomainEvents, VerificationReviewedEvent } from '../../common/events/domain-events';
 import { reportError } from '../../common/monitoring/error-reporting';
+import { SecurityEvents } from '../../common/security/security-events.service';
 import { OutboxService } from '../outbox/outbox.service';
 import { countPropertiesByOwner, type OwnerPropertyCounts } from '../properties/domain/property-counts';
 import { suspendPublishedByAdmin } from '../properties/domain/property-history';
@@ -87,6 +88,7 @@ export class AdvertisersService {
     private readonly plans: PlansService,
     private readonly eligibility: AdvertiserEligibilityService,
     private readonly outbox: OutboxService,
+    private readonly security: SecurityEvents,
   ) {}
 
   // ───────── Anunciante ─────────
@@ -140,6 +142,13 @@ export class AdvertisersService {
     const document = profile.documents.find((item) => item.kind === kind);
     if (document) await this.files.remove(document.file);
     return this.getState(userId);
+  }
+
+  /** Documento de identidad abierto por administración: cada acceso queda registrado. */
+  async adminOpenDocument(adminId: string, userId: string, kind: DocumentKind) {
+    const document = await this.openDocument(userId, kind);
+    this.security.record('identity_document_viewed', { userId, actorId: adminId, detail: `kind=${kind}` });
+    return document;
   }
 
   async openDocument(userId: string, kind: DocumentKind) {
@@ -201,19 +210,19 @@ export class AdvertisersService {
   // ───────── Administración ─────────
 
   /** El administrador asigna o cambia el plan de un anunciante existente (mismas reglas, sin cobro). */
-  async adminAssignPlan(userId: string, planId: string): Promise<AdminAdvertiserDto> {
-    await this.setPlan(userId, planId);
+  async adminAssignPlan(adminId: string, userId: string, planId: string): Promise<AdminAdvertiserDto> {
+    await this.setPlan(adminId, userId, planId);
     return this.adminFindOne(userId);
   }
 
   /** Cada anunciante se comprueba por separado: los que no pueden recibir el plan vuelven en `failed`. */
-  async adminBulkAssignPlan(userIds: string[], planId: string): Promise<BulkAssignPlanResultDto> {
+  async adminBulkAssignPlan(adminId: string, userIds: string[], planId: string): Promise<BulkAssignPlanResultDto> {
     const plan = await this.prisma.plan.findUnique({ where: { id: this.plans.normalizeId(planId) }, select: { active: true } });
     if (!plan?.active) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Plan no disponible.' });
     const result: BulkAssignPlanResultDto = { updated: 0, failed: [] };
     for (const userId of userIds) {
       try {
-        await this.setPlan(userId, planId);
+        await this.setPlan(adminId, userId, planId);
         result.updated++;
       } catch (error) {
         const code = error instanceof HttpException ? (error.getResponse() as { code?: string }).code : undefined;
@@ -225,10 +234,11 @@ export class AdvertisersService {
     return result;
   }
 
-  private async setPlan(userId: string, planId: string): Promise<void> {
+  private async setPlan(adminId: string, userId: string, planId: string): Promise<void> {
     const profile = await this.requireProfile(userId);
     const plan = await this.assignablePlan(userId, planId);
     await this.prisma.advertiserProfile.update({ where: { id: profile.id }, data: { planId: plan.id, planSelectedAt: new Date() } });
+    this.security.record('advertiser_plan_assigned', { userId, actorId: adminId, detail: `plan=${plan.id}` });
   }
 
   async adminList(query: AdminAdvertisersQueryDto): Promise<Paginated<AdminAdvertiserDto>> {
@@ -330,6 +340,7 @@ export class AdvertisersService {
       await this.outbox.enqueue(tx, DomainEvents.VerificationReviewed, new VerificationReviewedEvent(userId, dto.decision, rule.to));
     });
     this.outbox.dispatch();
+    this.security.record('verification_reviewed', { userId, actorId: adminId, detail: `decision=${dto.decision}` });
     return this.adminFindOne(userId);
   }
 
