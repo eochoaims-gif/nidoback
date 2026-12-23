@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, type StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '../../../generated/prisma/client';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
@@ -12,6 +12,7 @@ import {
   AdminPropertiesService, type AdminPropertyDto, type AdminPropertyListItemDto, type AdminPropertyStatsDto, type BulkPreviewResultDto,
   type BulkResultDto, type PropertyHistoryItemDto,
 } from './admin-properties.service';
+import { toAttachment } from '../../storage/file-response';
 import { ParsePropertyIdPipe } from '../../../common/pipes/parse-property-id.pipe';
 
 @ApiTags('admin')
@@ -51,6 +52,17 @@ export class AdminPropertiesController {
   @Get(':id')
   findOne(@Param('id', ParsePropertyIdPipe) id: string): Promise<AdminPropertyDto> {
     return this.properties.findOne(id);
+  }
+
+  @Get(':id/media/:mediaId/file')
+  @ApiOperation({ summary: 'Descarga un archivo del anuncio, incluidos los documentos privados (el acceso queda en la auditoría).' })
+  async downloadMedia(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Param('id', ParsePropertyIdPipe) id: string,
+    @Param('mediaId', ParseUUIDPipe) mediaId: string,
+  ): Promise<StreamableFile> {
+    const { file, stream } = await this.properties.openMedia(admin.id, id, mediaId);
+    return toAttachment(stream, file);
   }
 
   @Get(':id/history')

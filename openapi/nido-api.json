@@ -2323,6 +2323,43 @@
         ]
       }
     },
+    "/api/v1/admin/properties/{id}/media/{mediaId}/file": {
+      "get": {
+        "operationId": "AdminPropertiesController_downloadMedia",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mediaId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Descarga un archivo del anuncio, incluidos los documentos privados (el acceso queda en la auditoría).",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/properties/{id}/history": {
       "get": {
         "operationId": "AdminPropertiesController_history",
@@ -4179,7 +4216,7 @@
             "name": "event",
             "required": false,
             "in": "query",
-            "description": "CSV de: login_failed, account_locked, login_while_locked, login_while_blocked, admin_login, refresh_token_reuse, session_revoked_token, password_changed, password_change_failed, password_reset_requested, password_reset_completed, password_reset_invalid_token, access_forbidden, account_deleted, account_deleted_by_admin, account_deletion_failed, account_data_exported, account_blocked, account_unblocked, admin_invited, admin_invitation_renewed, admin_revoked, identity_document_viewed, verification_reviewed, advertiser_plan_assigned.",
+            "description": "CSV de: login_failed, account_locked, login_while_locked, login_while_blocked, admin_login, refresh_token_reuse, session_revoked_token, password_changed, password_change_failed, password_reset_requested, password_reset_completed, password_reset_invalid_token, access_forbidden, account_deleted, account_deleted_by_admin, account_deletion_failed, account_data_exported, account_blocked, account_unblocked, admin_invited, admin_invitation_renewed, admin_revoked, identity_document_viewed, property_document_viewed, verification_reviewed, advertiser_plan_assigned.",
             "schema": {
               "type": "string",
               "items": {
@@ -4208,6 +4245,7 @@
                   "admin_invitation_renewed",
                   "admin_revoked",
                   "identity_document_viewed",
+                  "property_document_viewed",
                   "verification_reviewed",
                   "advertiser_plan_assigned"
                 ]

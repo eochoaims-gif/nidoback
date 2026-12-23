@@ -1,6 +1,8 @@
 import { PropertyExpirationScheduler } from '../../src/modules/properties/property-expiration.scheduler';
 import { bearer, client, errorCode, errorReason, register, type Session } from './support/api';
 import { adminSession, expectStatus, listingInReview, publishedListing, verifiedAdvertiser } from './support/flows';
+import { completeListing } from './support/flows';
+import { PDF_MINIMAL, PNG_1PX } from './support/api';
 import { createAdmin, createTestApp, resetDatabase, type TestApp } from './support/test-app';
 
 interface HistoryItem { action: string; fromStatus: string | null; toStatus: string; note: string | null; actor: { id: string; role: string } | null; bulkId: string | null }
@@ -41,6 +43,40 @@ describe('Administración de propiedades (e2e)', () => {
   });
   afterAll(() => t.close());
   beforeEach(() => t.throttler.reset());
+
+  it('la administración descarga los documentos privados del anuncio y queda registrado', async () => {
+    const auth = bearer(advertiser.accessToken);
+    const { id } = (await expectStatus(client(t).post('/advertiser/properties').set(auth).send(completeListing()), 201)).body as { id: string };
+    const upload = (kind: string, body: Buffer, filename: string, contentType: string) =>
+      expectStatus(client(t).post(`/advertiser/properties/${id}/media`).set(auth).field('kind', kind).attach('file', body, { filename, contentType }), 201);
+    await upload('document', PDF_MINIMAL, 'plano.pdf', 'application/pdf');
+    await upload('image', PNG_1PX, 'fachada.png', 'image/png');
+
+    const { documents, images } = await detail(id);
+    expect(documents).toEqual([expect.objectContaining({ url: null, originalName: 'plano.pdf', mimeType: 'application/pdf', size: PDF_MINIMAL.length })]);
+    const path = `/admin/properties/${id}/media/${documents[0].id}/file`;
+
+    await expectStatus(client(t).get(`/admin/properties/${id}/media/${images[0].id}/file`).set(asAdmin()), 200);
+    const res = await expectStatus(client(t).get(path).set(asAdmin()), 200);
+    expect(res.headers['content-type']).toContain('application/pdf');
+    expect(res.headers['content-disposition']).toMatch(/^attachment;.*plano\.pdf/);
+
+    // El archivo debe ser de ese anuncio, y solo entra la administración.
+    const wrong = await client(t).get(`/admin/properties/${cheap}/media/${documents[0].id}/file`).set(asAdmin());
+    expect([wrong.status, errorCode(wrong), errorReason(wrong)]).toEqual([404, 'not_found', 'media_not_found']);
+    expect((await client(t).get(path).set(auth)).status).toBe(403);
+    expect((await client(t).get(path)).status).toBe(401);
+
+    // Solo se registra el documento privado, no la imagen pública.
+    let rows: { userId: string | null; actorId: string | null; detail: string | null }[] = [];
+    for (let attempt = 0; attempt < 100 && !rows.length; attempt++) {
+      rows = await t.prisma.securityAuditLog.findMany({ where: { event: 'property_document_viewed' } });
+      if (!rows.length) await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    expect(rows).toEqual([expect.objectContaining({ userId: advertiser.userId, actorId: admin.userId, detail: `property=${id} media=${documents[0].id}` })]);
+
+    await t.prisma.property.delete({ where: { id } }); // los recuentos de las demás pruebas no cambian
+  });
 
   it('devuelve la fila ligera, sin descripción ni archivos', async () => {
     const res = await expectStatus(list('pageSize=100'), 200);

@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
-  MediaKind, Prisma, PropertyStatus, VerificationStatus, type AdvertiserKind, type Operation, type PropertyType, type Role,
+  FileVisibility, MediaKind, Prisma, PropertyStatus, VerificationStatus, type AdvertiserKind, type Operation, type PropertyType, type Role,
 } from '../../../generated/prisma/client';
 import { paginate, type Paginated } from '../../../common/dto/pagination.dto';
 import { DomainEvents, PropertyReviewedEvent, PropertyStatusChangedByAdminEvent } from '../../../common/events/domain-events';
 import { reportError } from '../../../common/monitoring/error-reporting';
+import { SecurityEvents } from '../../../common/security/security-events.service';
 import { OutboxService } from '../../outbox/outbox.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { FilesService } from '../../storage/files.service';
@@ -141,6 +142,7 @@ export class AdminPropertiesService {
     private readonly mapper: PropertyMapper,
     private readonly outbox: OutboxService,
     private readonly files: FilesService,
+    private readonly security: SecurityEvents,
   ) {}
 
   async list(query: AdminPropertiesQueryDto): Promise<Paginated<AdminPropertyListItemDto>> {
@@ -165,6 +167,20 @@ export class AdminPropertiesService {
     const byStatus = Object.fromEntries(Object.values(PropertyStatus).map((status) => [status, 0])) as Record<PropertyStatus, number>;
     for (const group of groups) byStatus[group.status] = group._count._all;
     return { total: groups.reduce((sum, group) => sum + group._count._all, 0), byStatus };
+  }
+
+  /** Archivo de un anuncio, también los documentos privados: cada acceso a uno privado queda registrado. */
+  async openMedia(adminId: string, id: string, mediaId: string) {
+    const media = await this.prisma.propertyMedia.findFirst({
+      where: { id: mediaId, propertyId: id },
+      include: { file: true, property: { select: { ownerId: true } } },
+    });
+    if (!media?.file) throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Archivo no encontrado.' });
+    const stream = await this.files.open(media.file);
+    if (media.file.visibility === FileVisibility.private) {
+      this.security.record('property_document_viewed', { userId: media.property.ownerId, actorId: adminId, detail: `property=${id} media=${mediaId}` });
+    }
+    return { file: media.file, stream };
   }
 
   async findOne(id: string): Promise<AdminPropertyDto> {

@@ -9,7 +9,7 @@ export const SECURITY_EVENTS = [
   'password_change_failed', 'password_reset_requested', 'password_reset_completed', 'password_reset_invalid_token',
   'access_forbidden', 'account_deleted', 'account_deleted_by_admin', 'account_deletion_failed',
   'account_data_exported', 'account_blocked', 'account_unblocked', 'admin_invited',
-  'admin_invitation_renewed', 'admin_revoked', 'identity_document_viewed', 'verification_reviewed',
+  'admin_invitation_renewed', 'admin_revoked', 'identity_document_viewed', 'property_document_viewed', 'verification_reviewed',
   'advertiser_plan_assigned',
 ] as const;
 export type SecurityEvent = (typeof SECURITY_EVENTS)[number];
