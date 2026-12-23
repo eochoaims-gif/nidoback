@@ -1,5 +1,6 @@
 import type { PropertyEditing } from './domain/live-edit.policy';
 import { Injectable } from '@nestjs/common';
+import { whatsappNumber } from '../../common/utils/phone';
 import { MediaKind, Operation, Prisma, type PropertyStatus } from '../../generated/prisma/client';
 import { FilesService } from '../storage/files.service';
 import { PropertyStatusMachine, type StatusActor } from './domain/property-status.machine';
@@ -245,7 +246,7 @@ export class PropertyMapper {
         role: advertiser?.companyName || '',
         email: property.contactEmail,
         phone: contactPhone(property),
-        whatsapp: property.whatsappPhone || null,
+        whatsapp: whatsappNumber(property.whatsappPhone),
       },
       publishedAt: property.publishedAt?.toISOString() ?? null,
       listingOperation: fromOperation(property.operation),

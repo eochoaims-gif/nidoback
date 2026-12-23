@@ -47,6 +47,28 @@ describe('Teléfono de la cuenta y aviso a administradores (e2e)', () => {
     expect((await expectStatus(api.patch('/users/me').set(auth).send({ phone: '' }), 200)).body.phone).toBeNull();
   });
 
+  it('el WhatsApp del anuncio se publica con prefijo de país, o no se publica', async () => {
+    const api = client(t);
+    const advertiser = await verifiedAdvertiser(t, admin, 'starter');
+    const auth = bearer(advertiser.accessToken);
+    const contact = { useAccountContact: false, name: 'Familia Keller', email: 'contacto@e2e.nido.test', phone: '+41 22 000 00 00' };
+    const { id, slug } = await publishedListing(t, advertiser, admin, completeListing({ title: 'Con WhatsApp', contact: { ...contact, whatsapp: '079 123 45 67' } }));
+    const shown = async () => (await expectStatus(api.get(`/properties/${slug}`), 200)).body.contact.whatsapp;
+    expect(await shown()).toBe('+41791234567');
+
+    // Los números guardados antes de normalizar también salen bien.
+    await t.prisma.property.update({ where: { id }, data: { whatsappPhone: '+41 (0)79 765 43 21' } });
+    expect(await shown()).toBe('+41797654321');
+
+    // Sin prefijo deducible no hay enlace público, pero el anunciante sigue viendo lo que escribió.
+    await expectStatus(api.patch(`/advertiser/properties/${id}`).set(auth).send({ contact: { whatsapp: '612 345 678' } }), 200);
+    expect(await shown()).toBeNull();
+    expect((await expectStatus(api.get(`/advertiser/properties/${id}`).set(auth), 200)).body.contact.whatsapp).toBe('612 345 678');
+
+    await expectStatus(api.patch(`/advertiser/properties/${id}`).set(auth).send({ contact: { whatsapp: null } }), 200);
+    expect(await shown()).toBeNull();
+  });
+
   it('con «usar datos de la cuenta» el contacto público usa el teléfono de la cuenta; sin él, el del anuncio', async () => {
     const api = client(t);
     const advertiser = await verifiedAdvertiser(t, admin, 'starter');
@@ -62,7 +84,7 @@ describe('Teléfono de la cuenta y aviso a administradores (e2e)', () => {
       contact: { useAccountContact: false, name: 'Familia Keller', email: 'contacto@e2e.nido.test', phone: '+41 22 000 00 00' },
     }));
     expect((await expectStatus(api.get(`/properties/${linked.slug}`), 200)).body.contact.phone).toBe('+41445556677');
-    expect((await expectStatus(api.get(`/properties/${own.slug}`), 200)).body.contact.phone).toBe('+41 22 000 00 00');
+    expect((await expectStatus(api.get(`/properties/${own.slug}`), 200)).body.contact.phone).toBe('+41220000000');
     // El anuncio nunca cambia el teléfono de la cuenta.
     const user = await t.prisma.user.findUniqueOrThrow({ where: { id: advertiser.userId } });
     expect(user.phone).toBe('+41445556677');

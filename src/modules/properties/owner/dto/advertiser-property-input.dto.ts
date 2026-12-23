@@ -5,6 +5,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { MediaKind, Prisma } from '../../../../generated/prisma/client';
+import { NormalizePhone } from '../../../../common/utils/phone';
 import { Trim } from '../../../../common/utils/transformers';
 import {
   AMENITY_CODES, joinAmenities, LISTING_OPERATION_CODES, PROPERTY_TYPE_CODES, toOperation, toPropertyType,
@@ -35,8 +36,8 @@ export class AdvertiserContactDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() useAccountContact?: boolean;
   @ApiPropertyOptional() @IsOptional() @Trim() @IsString() @MaxLength(120) name?: string;
   @ApiPropertyOptional() @IsOptional() @Trim() @IsString() @MaxLength(254) email?: string;
-  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Trim() @IsString() @MaxLength(40) phone?: string | null;
-  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Trim() @IsString() @MaxLength(40) whatsapp?: string | null;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @NormalizePhone() @IsString() @MaxLength(40) phone?: string | null;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @NormalizePhone() @IsString() @MaxLength(40) whatsapp?: string | null;
 }
 
 /**
