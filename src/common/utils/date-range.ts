@@ -14,6 +14,18 @@ function startOfSwissDay(utcMidnight: Date): Date {
   return new Date(utcMidnight.getTime() - offset);
 }
 
+const SWISS_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Día en Suiza (`AAAA-MM-DD`) de un instante. */
+export function swissDay(date: Date): string {
+  return SWISS_DAY.format(date);
+}
+
+/** Suma días naturales a un `AAAA-MM-DD`. */
+export function addDays(day: string, amount: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + amount * DAY_MS).toISOString().slice(0, 10);
+}
+
 /**
  * Inicio de un rango. `AAAA-MM-DD` = comienzo de ese día en Suiza; una fecha con hora se usa tal cual.
  */

@@ -208,6 +208,7 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | GET | `/properties/facets` | Ciudades, barrios y comodidades del catálogo publicado. |
 | GET | `/properties/map-points` | Marcadores del mapa con los filtros del catálogo. |
 | GET | `/properties/amenities` | Comodidades presentes en el catálogo. |
+| POST | `/properties/:slug/events` | Registra una visita o un contacto (`view`, `whatsapp`, `phone`, `email`). |
 | GET | `/properties/:slug` · `/:slug/related` · `/:slug/tour` | Ficha, relacionadas y recorrido 360°. |
 | GET | `/health` | Estado de la API y la BD. |
 
@@ -237,6 +238,7 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | POST | `/advertiser/properties/:id/media` | Subida (`multipart`, campo `file`; `kind=image|video|document` en el cuerpo o la query). |
 | PUT `media/order` (`{kind, mediaIds}`) · GET `media/:mediaId/file` · DELETE `media/:mediaId` | `/advertiser/properties/:id/…` | Orden, descarga y borrado de medios. |
 | GET · PUT · DELETE | `/advertiser/properties/:id/tour` | Recorrido 360° (valida el grafo de escenas). |
+| GET | `/advertiser/performance` · `/properties` · `/properties/:id` | Rendimiento de los anuncios publicados (`days=7\|30\|90\|365`): conjunto, lista ordenable y detalle por canal. |
 
 **Administración (`ADMIN`)**
 
@@ -345,6 +347,14 @@ Contrato: `nido-marketplace/docs/contrato-admin-propiedades.md`.
 - **Historial (`PropertyStatusHistory`):** se escribe en la misma transacción que cada cambio de estado (anunciante, administración, bloqueo o suspensión de la cuenta y vencimiento). Empieza vacío para los anuncios anteriores.
 - **Acciones masivas:** una transacción y un aviso por anuncio; los que no admiten la acción vuelven en `skipped`. Con `mode: filter` hay que enviar `expectedCount` (`409 bulk_scope_changed` si cambió).
 - **Fechas:** un día sin hora (`2026-12-31`) se interpreta en hora suiza e incluye el día completo.
+
+## Rendimiento de los anuncios
+
+- **Qué se cuenta:** visitas a la ficha y contactos (WhatsApp, teléfono y correo), una vez por visitante, anuncio y día de Suiza. La tasa de contacto es visitantes que contactaron / visitas. Los favoritos son los guardados actuales, no los del periodo.
+- **Qué no se cuenta:** el propio anunciante (con la sesión iniciada), administradores y bots conocidos. Son cifras orientativas: los bloqueadores restan y varias personas en la misma red con el mismo navegador cuentan como una.
+- **Privacidad:** sin cookies. No se guardan IP, navegador ni usuario, solo contadores diarios (`PropertyDailyStat`). Para no contar dos veces se usa una huella HMAC con una sal aleatoria diaria, distinta por anuncio; la sal y las huellas se borran al cambiar de día.
+- **Según el plan** (lo aplica la API, `performance-access.ts`): `private` o sin plan activo, totales de visitas y contactos a 7 y 30 días; `starter` añade tasa, 90 días, comparación y evolución diaria; `business` y `enterprise`, todo. Los planes creados por administración se tratan como `starter` si son mensuales y como `private` si son de pago único. Lo no incluido llega como `null`; pedirlo responde 403 `plan_feature_unavailable`.
+- **Comparación:** `previous` es `null` si el periodo anterior no se midió entero. Los contadores se conservan 760 días.
 
 ## Cuenta: exportación y eliminación (nLPD / RGPD)
 

@@ -350,6 +350,7 @@ model Property {
   favorites   Favorite[]
   virtualTour VirtualTour?
   history     PropertyStatusHistory[]
+  dailyStats  PropertyDailyStat[]
 
   @@index([status, operation])
   @@index([status, updatedAt])
@@ -418,6 +419,40 @@ model Favorite {
   property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
   @@id([userId, propertyId])
+}
+
+// ───────────────────────────── Rendimiento de los anuncios ─────────────────────────────
+
+/// Contadores agregados por anuncio y día (Europe/Zurich). Sin datos de los visitantes.
+model PropertyDailyStat {
+  propertyId String
+  day        DateTime @db.Date
+  views      Int      @default(0)
+  /// Visitantes que usaron algún canal; los canales no suman este total (se puede usar más de uno).
+  contacts   Int      @default(0)
+  whatsapp   Int      @default(0)
+  phone      Int      @default(0)
+  email      Int      @default(0)
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@id([propertyId, day])
+  @@index([day])
+}
+
+/// Huella de un solo día para no contar dos veces: HMAC con la sal del día, que incluye el anuncio y
+/// la métrica (no permite relacionar visitas entre anuncios). Se borra al cambiar de día.
+model PropertyStatVisit {
+  key String   @id
+  day DateTime @db.Date
+
+  @@index([day])
+}
+
+/// Sal aleatoria del día. Al borrarla, las huellas ya no se pueden relacionar con nadie.
+model PropertyStatSalt {
+  day  DateTime @id @db.Date
+  salt String
 }
 
 /// Recorrido virtual 360° (src/lib/virtual-tour/types.ts). Plantas y escenas en JSON validado.

@@ -2537,6 +2537,261 @@
         ]
       }
     },
+    "/api/v1/properties/{slug}/events": {
+      "post": {
+        "description": "Cuenta una vez por visitante, anuncio y día, sin cookies ni datos personales guardados. No cuenta al dueño, a administradores ni a bots.",
+        "operationId": "PropertyEventsController_record",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PropertyEventDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Registra una visita o un contacto en la ficha publicada.",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/advertiser/performance": {
+      "get": {
+        "operationId": "PerformanceController_overview",
+        "parameters": [
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "description": "Días del periodo, hoy incluido.",
+            "schema": {
+              "default": 30,
+              "type": "number",
+              "enum": [
+                7,
+                30,
+                90,
+                365
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rendimiento conjunto de los anuncios propios. `access` indica qué incluye el plan; pedir más responde 403 plan_feature_unavailable.",
+        "tags": [
+          "advertiser-performance"
+        ]
+      }
+    },
+    "/api/v1/advertiser/performance/properties": {
+      "get": {
+        "operationId": "PerformanceController_properties",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 12,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 30,
+              "type": "number",
+              "enum": [
+                7,
+                30,
+                90,
+                365
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "views",
+              "type": "string",
+              "enum": [
+                "views",
+                "contacts",
+                "contactRate",
+                "favorites",
+                "title"
+              ]
+            }
+          },
+          {
+            "name": "order",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "CSV de estados.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Object"
+              },
+              "example": "published,paused"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Busca en título y ciudad.",
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rendimiento de cada anuncio publicado alguna vez, ordenable y paginado.",
+        "tags": [
+          "advertiser-performance"
+        ]
+      }
+    },
+    "/api/v1/advertiser/performance/properties/{id}": {
+      "get": {
+        "operationId": "PerformanceController_property",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "description": "Días del periodo, hoy incluido.",
+            "schema": {
+              "default": 30,
+              "type": "number",
+              "enum": [
+                7,
+                30,
+                90,
+                365
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rendimiento de un anuncio propio, con evolución diaria por canal (planes business y enterprise).",
+        "tags": [
+          "advertiser-performance"
+        ]
+      }
+    },
     "/api/v1/me/favorites": {
       "get": {
         "operationId": "FavoritesController_list",
@@ -5639,6 +5894,23 @@
             "example": "Selección Nido"
           }
         }
+      },
+      "PropertyEventDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "view",
+              "whatsapp",
+              "phone",
+              "email"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ]
       },
       "SyncFavoritesDto": {
         "type": "object",
