@@ -8,6 +8,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { FilesService, type DirectUploadDto, type DirectUploadRequest } from '../../storage/files.service';
 import { UploadPolicies, type UploadPolicy } from '../../storage/upload-policies';
 import { AdvertiserEligibilityService, type ListingQuota } from '../advertiser-eligibility.service';
+import { diffLiveEdit, LIVE_STATUSES, type ReviewField } from '../domain/live-edit.policy';
 import { ownerHistoryAction, recordPropertyHistory } from '../domain/property-history';
 import { PropertyStatusMachine } from '../domain/property-status.machine';
 import { getSubmissionIssues } from '../domain/submission.policy';
@@ -110,9 +111,37 @@ export class MyPropertiesService {
 
   async update(ownerId: string, id: string, dto: AdvertiserPropertyInputDto): Promise<AdvertiserPropertyDto> {
     const property = await this.load(ownerId, id);
+    if (LIVE_STATUSES.includes(property.status)) return this.updateLive(ownerId, property, dto);
     this.assertEditable(property);
-    const updated = await this.prisma.property.update({ where: { id }, data: toPropertyData(dto), include: propertyInclude });
-    return this.mapper.toAdvertiser(updated);
+    return this.prisma.$transaction((tx) => this.saveIfUnchanged(tx, property, toPropertyData(dto)));
+  }
+
+  /** Anuncio publicado o pausado: guarda al instante lo que no necesita revisión y lo deja en el historial. */
+  private async updateLive(ownerId: string, property: PropertyWithRelations, dto: AdvertiserPropertyInputDto): Promise<AdvertiserPropertyDto> {
+    const { data, reviewFields, changes } = diffLiveEdit(property, toPropertyData(dto));
+    if (reviewFields.length) throw reviewRequired(property.status, reviewFields);
+    if (!changes.length) return this.mapper.toAdvertiser(property);
+
+    // No puede quedar visible con datos obligatorios vacíos; lo que ya faltaba no impide otros cambios.
+    const images = property.media.filter((media) => media.kind === MediaKind.image).length;
+    const previous = getSubmissionIssues(property, images);
+    const issues = getSubmissionIssues({ ...property, ...data } as PropertyWithRelations, images).filter((issue) => !previous.includes(issue));
+    if (issues.length) throw new UnprocessableEntityException({ code: 'PROPERTY_INCOMPLETE', message: 'Faltan datos obligatorios.', issues });
+
+    return this.prisma.$transaction(async (tx) => {
+      const saved = await this.saveIfUnchanged(tx, property, data);
+      await recordPropertyHistory(tx, {
+        propertyId: property.id, actorId: ownerId, action: 'edited', fromStatus: property.status, toStatus: property.status, changes,
+      });
+      return saved;
+    });
+  }
+
+  /** La condición evita guardar en un anuncio que acaba de publicarse, enviarse a revisión o suspenderse. */
+  private async saveIfUnchanged(tx: Prisma.TransactionClient, property: PropertyWithRelations, data: Prisma.PropertyUncheckedUpdateInput): Promise<AdvertiserPropertyDto> {
+    const { count } = await tx.property.updateMany({ where: { id: property.id, status: property.status }, data: data as Prisma.PropertyUncheckedUpdateManyInput });
+    if (!count) throw new ConflictException({ code: 'STALE_PROPERTY', message: 'El estado del anuncio acaba de cambiar. Vuelva a cargarlo.' });
+    return this.mapper.toAdvertiser(await tx.property.findUniqueOrThrow({ where: { id: property.id }, include: propertyInclude }));
   }
 
   async remove(ownerId: string, id: string): Promise<void> {
@@ -290,11 +319,13 @@ export class MyPropertiesService {
     return property;
   }
 
+  /** Contenido completo y archivos: en un anuncio publicado o pausado exige retirarlo antes. */
   private assertEditable(property: PropertyWithRelations): void {
+    if (LIVE_STATUSES.includes(property.status)) throw reviewRequired(property.status, ['media']);
     if (!PropertyStatusMachine.isEditable(property.status)) {
       throw new ConflictException({
         code: 'PROPERTY_NOT_EDITABLE',
-        message: 'Solo se pueden editar borradores y anuncios suspendidos, rechazados o vencidos. Pause el anuncio y vuelva a borrador para editarlo.',
+        message: 'Este anuncio no se puede editar en su estado actual.',
         status: property.status,
       });
     }
@@ -306,6 +337,16 @@ export class MyPropertiesService {
       items.map((item, position) => this.prisma.propertyMedia.update({ where: { id: item.id }, data: { position } })),
     );
   }
+}
+
+/** El cliente avisa, pasa el anuncio a `draft`, guarda y lo envía a revisión. */
+function reviewRequired(status: PropertyStatus, fields: ReviewField[]): ConflictException {
+  return new ConflictException({
+    code: 'REVIEW_REQUIRED',
+    message: 'Estos cambios necesitan revisión: el anuncio debe volver a borrador y dejará de verse hasta que se apruebe.',
+    fields,
+    status,
+  });
 }
 
 /** El token de subida solo sirve para los vídeos de este anuncio. */

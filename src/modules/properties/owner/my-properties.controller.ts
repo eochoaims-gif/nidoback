@@ -59,7 +59,7 @@ export class MyPropertiesController {
   }
 
   @Put(':id')
-  @ApiOperation({ summary: 'Guarda los datos del anuncio (el asistente envía el formulario completo).' })
+  @ApiOperation({ summary: 'Guarda los datos del anuncio (el asistente envía el formulario completo). Publicado o pausado: 409 review_required si cambian datos que exigen revisión.' })
   replace(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParsePropertyIdPipe) id: string,

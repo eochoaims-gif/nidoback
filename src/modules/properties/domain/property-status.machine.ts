@@ -1,4 +1,5 @@
 import { Operation, PropertyStatus } from '../../../generated/prisma/client';
+import { LIVE_STATUSES, type PropertyEditing } from './live-edit.policy';
 
 /** Quién solicita el cambio de estado. `system` = tareas programadas (vencimientos). */
 export type StatusActor = 'owner' | 'admin' | 'system';
@@ -22,6 +23,7 @@ const TRANSITIONS: readonly Transition[] = [
   { from: PropertyStatus.in_review, to: PropertyStatus.published, actors: ['admin'] },
   { from: PropertyStatus.in_review, to: PropertyStatus.rejected, actors: ['admin'] },
   { from: PropertyStatus.published, to: PropertyStatus.paused, actors: ['owner'] },
+  { from: PropertyStatus.published, to: PropertyStatus.draft, actors: ['owner'] }, // retirarlo para cambiar datos que exigen revisión
   { from: PropertyStatus.published, to: PropertyStatus.suspended, actors: ['admin'] },
   { from: PropertyStatus.published, to: PropertyStatus.sold, actors: ['owner'], allowedFor: (op) => op !== Operation.arriendo },
   { from: PropertyStatus.published, to: PropertyStatus.rented, actors: ['owner'], allowedFor: (op) => op !== Operation.venta },
@@ -37,7 +39,7 @@ const TRANSITIONS: readonly Transition[] = [
   { from: PropertyStatus.expired, to: PropertyStatus.draft, actors: ['owner'] },
 ];
 
-/** Estados en los que el anunciante puede editar el contenido del anuncio. */
+/** Estados en los que el anunciante puede editar todo el contenido del anuncio. */
 export const EDITABLE_STATUSES: readonly PropertyStatus[] = [
   PropertyStatus.draft, PropertyStatus.suspended, PropertyStatus.rejected, PropertyStatus.expired,
 ];
@@ -65,5 +67,10 @@ export class PropertyStatusMachine {
 
   static isEditable(status: PropertyStatus): boolean {
     return EDITABLE_STATUSES.includes(status);
+  }
+
+  static editing(status: PropertyStatus): PropertyEditing {
+    if (this.isEditable(status)) return 'full';
+    return LIVE_STATUSES.includes(status) ? 'partial' : 'none';
   }
 }

@@ -36,6 +36,13 @@ describe('PropertyStatusMachine', () => {
     expect(PropertyStatusMachine.availableTransitions(PropertyStatus.paused, 'admin', Operation.venta)).toEqual([]);
   });
 
+  it('edición según el estado', () => {
+    expect(PropertyStatusMachine.editing(PropertyStatus.draft)).toBe('full');
+    expect(PropertyStatusMachine.editing(PropertyStatus.published)).toBe('partial');
+    expect(PropertyStatusMachine.editing(PropertyStatus.paused)).toBe('partial');
+    for (const status of [PropertyStatus.in_review, PropertyStatus.sold, PropertyStatus.rented]) expect(PropertyStatusMachine.editing(status)).toBe('none');
+  });
+
   it('el anunciante reactiva su pausa, pero un anuncio suspendido debe corregirse y pasar por revisión', () => {
     expect(PropertyStatusMachine.canTransition(PropertyStatus.paused, PropertyStatus.published, 'owner', Operation.venta)).toBe(true);
     expect(PropertyStatusMachine.availableTransitions(PropertyStatus.suspended, 'owner', Operation.venta)).toEqual([PropertyStatus.in_review, PropertyStatus.draft]);

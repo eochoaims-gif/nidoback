@@ -422,7 +422,9 @@ Cada archivo usa su propia instancia de la API, un buzón en memoria (`MemoryMai
 | rejected · expired | draft | Anunciante |
 | published · paused | expired | Sistema (tarea diaria, 03:00 Europe/Zurich) |
 
-- Solo se editan anuncios en `draft`, `rejected` o `expired`; para editar uno publicado: pausar → borrador → editar → reenviar.
+- En `draft`, `suspended`, `rejected` y `expired` se edita todo (`editing: "full"`).
+- En `published` y `paused` (`editing: "partial"`) se guardan al instante título, precios, descripción, contacto, comodidades, características, calefacción y clase energética. Quedan en el historial como `edited`, con `changes: [{field, from, to}]` (el contacto, sin valores). `422 property_incomplete` si se vacía un dato obligatorio.
+- El resto (ubicación, tipo, operación, superficies, habitaciones, planta, año y archivos) responde `409 review_required` con `details.fields`, sin guardar nada. Para cambiarlo: `published` → `draft`, editar y enviar a revisión. La lista está en `src/modules/properties/domain/live-edit.policy.ts`.
 - El cupo del plan cuenta los anuncios en `in_review`, `published` y `paused`.
 - Los planes de pago único (`private`, 60 días) fijan `expiresAt` al aprobar; 7 días antes se notifica `property_expiring`.
 - Para enviar a revisión se aplican las mismas reglas que el asistente del frontend, **más al menos 1 imagen**.

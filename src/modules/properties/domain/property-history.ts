@@ -1,9 +1,10 @@
 import { PropertyStatus, type Prisma } from '../../../generated/prisma/client';
+import type { PropertyFieldChange } from './live-edit.policy';
 
 /** Acciones del historial de un anuncio (contrato de administración de propiedades, sección 4). */
 export type PropertyHistoryAction =
   | 'submitted' | 'withdrawn' | 'approved' | 'rejected' | 'changes_requested'
-  | 'paused' | 'reactivated' | 'expired' | 'featured' | 'unfeatured' | 'owner_status';
+  | 'paused' | 'reactivated' | 'expired' | 'featured' | 'unfeatured' | 'owner_status' | 'edited';
 
 export interface PropertyHistoryEntry {
   propertyId: string;
@@ -14,11 +15,16 @@ export interface PropertyHistoryEntry {
   toStatus: PropertyStatus;
   note?: string | null;
   bulkId?: string | null;
+  /** Solo en `edited`. */
+  changes?: PropertyFieldChange[];
 }
 
 /** Registra los cambios. Llamar siempre con la transacción del cambio que se registra. */
 export async function recordPropertyHistory(tx: Prisma.TransactionClient, ...entries: PropertyHistoryEntry[]): Promise<void> {
-  if (entries.length) await tx.propertyStatusHistory.createMany({ data: entries });
+  if (!entries.length) return;
+  await tx.propertyStatusHistory.createMany({
+    data: entries.map(({ changes, ...entry }) => ({ ...entry, ...(changes ? { changes: changes as unknown as Prisma.InputJsonValue } : {}) })),
+  });
 }
 
 /** Acción que corresponde a un cambio de estado hecho por el propio anunciante. */

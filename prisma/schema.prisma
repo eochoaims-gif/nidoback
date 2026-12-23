@@ -375,6 +375,8 @@ model PropertyStatusHistory {
   note       String?
   /// Agrupa los cambios de una misma acción masiva.
   bulkId     String?
+  /// Solo en `edited`: PropertyFieldChange[] (src/modules/properties/domain/live-edit.policy.ts).
+  changes    Json?
   createdAt  DateTime        @default(now())
 
   property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)

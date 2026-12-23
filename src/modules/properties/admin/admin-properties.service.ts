@@ -9,6 +9,7 @@ import { reportError } from '../../../common/monitoring/error-reporting';
 import { OutboxService } from '../../outbox/outbox.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { FilesService } from '../../storage/files.service';
+import type { PropertyFieldChange } from '../domain/live-edit.policy';
 import { recordPropertyHistory, type PropertyHistoryAction } from '../domain/property-history';
 import { PropertyStatusMachine } from '../domain/property-status.machine';
 import { getCompletionPercentage, getSubmissionIssues } from '../domain/submission.policy';
@@ -79,6 +80,8 @@ export interface PropertyHistoryItemDto {
   /** null = sistema o cuenta eliminada. */
   actor: { id: string; name: string; role: Role } | null;
   bulkId: string | null;
+  /** Solo en `edited`: campos cambiados por el anunciante en un anuncio publicado o pausado. */
+  changes: PropertyFieldChange[] | null;
   createdAt: string;
 }
 
@@ -190,6 +193,7 @@ export class AdminPropertiesService {
       note: item.note,
       actor: item.actor,
       bulkId: item.bulkId,
+      changes: item.changes as PropertyFieldChange[] | null,
       createdAt: item.createdAt.toISOString(),
     }));
   }

@@ -1,3 +1,4 @@
+import type { PropertyEditing } from './domain/live-edit.policy';
 import { Injectable } from '@nestjs/common';
 import { MediaKind, Operation, Prisma, type PropertyStatus } from '../../generated/prisma/client';
 import { FilesService } from '../storage/files.service';
@@ -135,6 +136,8 @@ export interface AdvertiserPropertyDto {
   slug: string;
   availableTransitions: PropertyStatus[];
   editable: boolean;
+  /** `full`: todo; `partial`: publicado o pausado, sin los campos que exigen revisión; `none`: nada. */
+  editing: PropertyEditing;
   completion: { percentage: number; issues: SubmissionIssue[] };
   hasVirtualTour: boolean;
   publishedAt: string | null;
@@ -148,6 +151,8 @@ export interface OwnerPropertyDto {
   status: PropertyStatus;
   availableTransitions: PropertyStatus[];
   editable: boolean;
+  /** `full`: todo; `partial`: publicado o pausado, sin los campos que exigen revisión; `none`: nada. */
+  editing: PropertyEditing;
   completion: { percentage: number; issues: SubmissionIssue[] };
   title: string;
   operation: Operation;
@@ -319,6 +324,7 @@ export class PropertyMapper {
       slug: property.slug,
       availableTransitions: PropertyStatusMachine.availableTransitions(property.status, 'owner', property.operation),
       editable: PropertyStatusMachine.isEditable(property.status),
+      editing: PropertyStatusMachine.editing(property.status),
       completion: { percentage: getCompletionPercentage(issues), issues },
       hasVirtualTour: property.virtualTour !== null,
       publishedAt: property.publishedAt?.toISOString() ?? null,
@@ -335,6 +341,7 @@ export class PropertyMapper {
       status: property.status,
       availableTransitions: PropertyStatusMachine.availableTransitions(property.status, actor, property.operation),
       editable: PropertyStatusMachine.isEditable(property.status),
+      editing: PropertyStatusMachine.editing(property.status),
       completion: { percentage: getCompletionPercentage(issues), issues },
       title: property.title,
       operation: property.operation,
