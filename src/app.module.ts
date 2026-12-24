@@ -15,6 +15,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { FavoritesModule } from './modules/favorites/favorites.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { PerformanceModule } from './modules/performance/performance.module';
 import { PlansModule } from './modules/plans/plans.module';
 import { PropertiesModule } from './modules/properties/properties.module';
@@ -43,6 +44,7 @@ import { OutboxModule } from './modules/outbox/outbox.module';
     PlansModule,
     PropertiesModule,
     PerformanceModule,
+    AnalyticsModule,
     ReportsModule,
     FavoritesModule,
     AdvertisersModule,

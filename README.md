@@ -246,6 +246,7 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | Método | Ruta | Uso |
 | --- | --- | --- |
 | GET | `/admin/stats` | Resumen del panel. |
+| GET · GET `properties` | `/admin/analytics` | Analítica de la plataforma (`days=7\|30\|90\|365`): audiencia, actividad, revisión y ciudades; y anuncios ordenables por rendimiento. |
 | GET · GET `stats` · GET `:id` · GET `:id/history` | `/admin/properties` | Listado con filtros y orden (hasta 100 por página), recuento por estado, detalle e historial. |
 | POST `:id/review` · POST `:id/status` · PATCH `:id/highlight` | `/admin/properties` | Moderación (`approve`, `reject`, `request_changes`), pausa y reactivación, y destacados. |
 | POST `bulk/preview` · POST `bulk` | `/admin/properties` | Acciones masivas por ids (100) o por filtro (500). |
@@ -357,6 +358,14 @@ Contrato: `nido-marketplace/docs/contrato-admin-propiedades.md`.
 - **Privacidad:** sin cookies. No se guardan IP, navegador ni usuario, solo contadores diarios (`PropertyDailyStat`). Para no contar dos veces se usa una huella HMAC con una sal aleatoria diaria, distinta por anuncio; la sal y las huellas se borran al cambiar de día.
 - **Según el plan** (lo aplica la API, `performance-access.ts`): `private` o sin plan activo, totales de visitas y contactos a 7 y 30 días; `starter` añade tasa, 90 días, comparación y evolución diaria; `business` y `enterprise`, todo. Los planes creados por administración se tratan como `starter` si son mensuales y como `private` si son de pago único. Lo no incluido llega como `null`; pedirlo responde 403 `plan_feature_unavailable`.
 - **Comparación:** `previous` es `null` si el periodo anterior no se midió entero. Los contadores se conservan 760 días.
+
+## Analítica de administración
+
+- **Audiencia:** visitas y contactos de todos los anuncios, con las mismas reglas que «Rendimiento de los anuncios».
+- **Actividad:** cuentas nuevas (sin administradores), anunciantes verificados, envíos a revisión, aprobaciones y denuncias, por día de Suiza. Un anuncio enviado o aprobado dos veces cuenta dos.
+- **Comparación:** `previous` es `null` si no hay registros de todo el periodo anterior; en `activity` se decide por cada indicador.
+- **Revisión:** mediana de horas entre el último envío y la decisión. `pending` y `oldestPendingAt` son la cola actual, no la del periodo.
+- **Límites:** al borrar una cuenta o un anuncio, sus cifras desaparecen también del pasado.
 
 ## Denuncias de anuncios
 
