@@ -33,10 +33,13 @@ describe('Analítica de administración (e2e)', () => {
     const body = await overview();
     expect(body).toMatchObject({
       period: { days: 30, to: today },
-      audience: { measuredSince: null, totals: { views: 0, contacts: 0, contactRate: null }, previous: null },
+      audience: { measuredSince: null, totals: { views: 0, contacts: 0, contactRate: null }, previous: null, byOperation: [], byPropertyType: [] },
       // El administrador no cuenta como usuario nuevo.
       activity: { totals: zeros, previous: { newUsers: null, verifiedAdvertisers: null, submitted: null, approved: null, reports: null } },
-      review: { decided: 0, medianHours: null, pending: 0, oldestPendingAt: null },
+      review: {
+        decided: 0, decisions: { approved: 0, rejected: 0, changesRequested: 0 }, medianHours: null,
+        pending: 0, pendingAge: { under1d: 0, d1to3: 0, d3to7: 0, over7d: 0, unknown: 0 }, oldestPendingAt: null,
+      },
       cities: [],
     });
     expect(body.daily).toHaveLength(30);
@@ -89,6 +92,8 @@ describe('Analítica de administración (e2e)', () => {
       measuredSince: addDays(today, -13),
       totals: { views: 20, contacts: 4, whatsapp: 1, phone: 3, email: 0, contactRate: 0.2 },
       previous: { views: 8, contacts: 1, whatsapp: 0, phone: 0, email: 1, contactRate: 0.125 },
+      byOperation: [{ operation: 'sale', views: 20, contacts: 4 }],
+      byPropertyType: [{ type: 'house', views: 20, contacts: 4 }],
     });
     expect(week.daily[0]).toMatchObject({ date: addDays(today, -6), views: 10, contacts: 3 });
     // A 30 días falta medir parte del periodo anterior.
@@ -139,11 +144,98 @@ describe('Analítica de administración (e2e)', () => {
       ],
     });
     expect((await overview('?days=7')).review).toEqual({
-      decided: 3, medianHours: 3.5, pending: 1, oldestPendingAt: new Date(daysAgo(1).getTime() - 10 * HOUR).toISOString(),
+      decided: 3, decisions: { approved: 1, rejected: 1, changesRequested: 1 }, medianHours: 3.5,
+      pending: 1, pendingAge: expect.any(Object), oldestPendingAt: new Date(daysAgo(1).getTime() - 10 * HOUR).toISOString(),
     });
     // Una decisión sin envío registrado (anuncio anterior al historial) cuenta, pero no altera la mediana.
     await t.prisma.propertyStatusHistory.deleteMany({ where: { action: 'submitted' } });
-    expect((await overview('?days=7')).review).toEqual({ decided: 3, medianHours: null, pending: 1, oldestPendingAt: null });
+    expect((await overview('?days=7')).review).toEqual({
+      decided: 3, decisions: { approved: 1, rejected: 1, changesRequested: 1 }, medianHours: null,
+      pending: 1, pendingAge: { under1d: 0, d1to3: 0, d3to7: 0, over7d: 0, unknown: 1 }, oldestPendingAt: null,
+    });
+  });
+
+  it('reparte las decisiones por tipo, solo las del periodo', async () => {
+    const owner = await verifiedAdvertiser(t, admin, 'business');
+    const propertyId = await listingInReview(t, owner);
+    await t.prisma.propertyStatusHistory.deleteMany();
+    const start = rangeStart(addDays(today, -6));
+    const entry = (action: string, createdAt: Date) => ({ propertyId, action, toStatus: 'in_review' as const, createdAt });
+    await t.prisma.propertyStatusHistory.createMany({
+      data: [
+        entry('approved', start), entry('approved', daysAgo(1)), entry('rejected', daysAgo(2)), entry('changes_requested', daysAgo(3)),
+        entry('changes_requested', daysAgo(4)), entry('changes_requested', daysAgo(5)),
+        // No son decisiones, o son del periodo anterior.
+        entry('withdrawn', daysAgo(1)), entry('suspended', daysAgo(1)), entry('rejected', new Date(start.getTime() - 1)),
+      ],
+    });
+    expect((await overview('?days=7')).review).toMatchObject({ decided: 6, decisions: { approved: 2, rejected: 1, changesRequested: 3 } });
+    expect((await overview('?days=30')).review).toMatchObject({ decided: 7, decisions: { approved: 2, rejected: 2, changesRequested: 3 } });
+  });
+
+  it('agrupa la cola por antigüedad del último envío, con los límites exactos', async () => {
+    const owner = await verifiedAdvertiser(t, admin, 'business');
+    const base = await listingInReview(t, owner);
+    const { ownerId } = await t.prisma.property.findUniqueOrThrow({ where: { id: base } });
+    await t.prisma.property.delete({ where: { id: base } });
+    const now = new Date('2026-06-15T10:00:00Z');
+    const queue = async (name: string, hoursAgo: number[], status: 'in_review' | 'published' = 'in_review') => {
+      const { id } = await t.prisma.property.create({ data: { slug: name, title: name, ownerId, status } });
+      await t.prisma.propertyStatusHistory.createMany({
+        data: hoursAgo.map((hours) => ({ propertyId: id, action: 'submitted', toStatus: 'in_review' as const, createdAt: new Date(now.getTime() - hours * HOUR) })),
+      });
+    };
+    const ms = 1 / HOUR;
+    await queue('recien', [0]);
+    await queue('casi-1d', [24 - ms]);
+    await queue('justo-1d', [24]);
+    await queue('casi-3d', [72 - ms]);
+    await queue('justo-3d', [72]);
+    await queue('casi-7d', [168 - ms]);
+    await queue('justo-7d', [168]);
+    await queue('muy-antiguo', [5000]);
+    // Cuenta el último envío, no el primero.
+    await queue('reenviado', [900, 2]);
+    await queue('sin-envio', []);
+    await queue('publicado', [30], 'published');
+
+    const { review } = await t.app.get(AnalyticsService).overview(7, now);
+    expect(review.pendingAge).toEqual({ under1d: 3, d1to3: 2, d3to7: 2, over7d: 2, unknown: 1 });
+    expect(review.pending).toBe(10);
+  });
+
+  it('reparte la audiencia por operación y por tipo, y suma lo mismo que el total', async () => {
+    const owner = await verifiedAdvertiser(t, admin, 'business');
+    const ids: string[] = [];
+    for (let index = 0; index < 5; index += 1) ids.push((await publishedListing(t, owner, admin)).id);
+    const [sale, rent, both, untyped, unseen] = ids;
+    const set = (id: string, data: object) => t.prisma.property.update({ where: { id }, data });
+    await set(sale, { operation: 'venta', propertyType: 'casa' });
+    await set(rent, { operation: 'arriendo', propertyType: 'apartamento' });
+    // Un anuncio vendido sigue contando lo que se midió.
+    await set(both, { operation: 'ambas', propertyType: 'casa', status: 'sold' });
+    await set(untyped, { operation: 'arriendo', propertyType: null });
+    await set(unseen, { operation: 'venta', propertyType: 'loft' });
+    await t.prisma.propertyDailyStat.createMany({
+      data: [
+        { propertyId: sale, day: dateOf(today), views: 5, contacts: 1 },
+        { propertyId: sale, day: dateOf(addDays(today, -6)), views: 2 },
+        { propertyId: rent, day: dateOf(today), views: 9, contacts: 2 },
+        { propertyId: both, day: dateOf(today), views: 4, contacts: 3 },
+        { propertyId: untyped, day: dateOf(today), views: 1 },
+        // Periodo anterior y fila sin actividad: no aparecen.
+        { propertyId: unseen, day: dateOf(addDays(today, -7)), views: 100, contacts: 10 },
+        { propertyId: unseen, day: dateOf(today), views: 0 },
+      ],
+    });
+    const { audience } = await overview('?days=7');
+    expect(audience.byOperation).toEqual([
+      { operation: 'rent', views: 10, contacts: 2 }, { operation: 'sale', views: 7, contacts: 1 }, { operation: 'both', views: 4, contacts: 3 },
+    ]);
+    expect(audience.byPropertyType).toEqual([
+      { type: 'house', views: 11, contacts: 4 }, { type: 'apartment', views: 9, contacts: 2 }, { type: null, views: 1, contacts: 0 },
+    ]);
+    expect(audience.totals).toMatchObject({ views: 21, contacts: 6 });
   });
 
   it('ordena, busca y pagina los anuncios, y agrupa las ciudades', async () => {

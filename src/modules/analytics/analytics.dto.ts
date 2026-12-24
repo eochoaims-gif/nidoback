@@ -5,6 +5,7 @@ import { AdminPageQueryDto } from '../../common/dto/pagination.dto';
 import { Trim } from '../../common/utils/transformers';
 import type { PropertyStatus } from '../../generated/prisma/client';
 import { PERFORMANCE_DAYS, type Counters, type PerformanceDays, type PerformancePeriod, type PerformanceTotals } from '../performance/performance-period';
+import type { ListingOperationCode, PropertyTypeCode } from '../properties/contract-codes';
 
 export const ANALYTICS_SORTS = ['views', 'contacts', 'contactRate', 'favorites', 'title'] as const;
 export type AnalyticsSort = (typeof ANALYTICS_SORTS)[number];
@@ -46,6 +47,10 @@ export interface AdminAnalyticsDto {
     totals: PerformanceTotals;
     /** null si el periodo anterior no se midió entero. */
     previous: PerformanceTotals | null;
+    /** Reparto del periodo según los datos actuales del anuncio; solo grupos con visitas o contactos, de más a menos visitas. */
+    byOperation: { operation: ListingOperationCode; views: number; contacts: number }[];
+    /** `type` es null si el anuncio no tiene tipo. */
+    byPropertyType: { type: PropertyTypeCode | null; views: number; contacts: number }[];
   };
   activity: {
     totals: Record<ActivityMetric, number>;
@@ -57,10 +62,14 @@ export interface AdminAnalyticsDto {
   review: {
     /** Decisiones tomadas en el periodo. */
     decided: number;
+    /** Suman `decided`. */
+    decisions: { approved: number; rejected: number; changesRequested: number };
     /** Mediana de horas entre el envío y la decisión; null sin decisiones. */
     medianHours: number | null;
     /** Ahora mismo, no del periodo. */
     pending: number;
+    /** La cola actual por horas desde el último envío; suman `pending`. `unknown`: sin envío registrado. */
+    pendingAge: { under1d: number; d1to3: number; d3to7: number; over7d: number; unknown: number };
     oldestPendingAt: string | null;
   };
   /** Las 10 ciudades con más visitas en el periodo. `listings`: anuncios publicados ahora. */

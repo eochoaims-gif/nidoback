@@ -365,6 +365,7 @@ Contrato: `nido-marketplace/docs/contrato-admin-propiedades.md`.
 - **Actividad:** cuentas nuevas (sin administradores), anunciantes verificados, envíos a revisión, aprobaciones y denuncias, por día de Suiza. Un anuncio enviado o aprobado dos veces cuenta dos.
 - **Comparación:** `previous` es `null` si no hay registros de todo el periodo anterior; en `activity` se decide por cada indicador.
 - **Revisión:** mediana de horas entre el último envío y la decisión. `pending` y `oldestPendingAt` son la cola actual, no la del periodo.
+- **Repartos:** `review.decisions` suma `decided`; `review.pendingAge` reparte la cola actual por horas desde el último envío y suma `pending` (`unknown`: sin envío registrado). `audience.byOperation` y `byPropertyType` usan la operación y el tipo que el anuncio tiene hoy y solo incluyen grupos con datos.
 - **Límites:** al borrar una cuenta o un anuncio, sus cifras desaparecen también del pasado.
 
 ## Denuncias de anuncios
