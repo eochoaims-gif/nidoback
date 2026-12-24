@@ -15,6 +15,8 @@ export const DomainEvents = {
   PropertySubmitted: 'property.submitted',
   PropertyWithdrawn: 'property.withdrawn',
   VerificationReviewed: 'advertiser.verification.reviewed',
+  PropertyReported: 'property.reported',
+  PropertyReportResolved: 'property.report_resolved',
 } as const;
 
 export type PropertyReviewDecision = 'approve' | 'reject' | 'request_changes';
@@ -67,6 +69,24 @@ export class PropertyExpiringEvent {
     readonly ownerId: string,
     readonly propertyTitle: string,
     readonly expiresAt: Date,
+  ) {}
+}
+
+/** Primera denuncia pendiente de un anuncio: se avisa a los administradores. */
+export class PropertyReportedEvent {
+  constructor(
+    readonly propertyId: string,
+    readonly propertyTitle: string,
+  ) {}
+}
+
+/** Un administrador resolvió las denuncias de un anuncio: se avisa a quienes denunciaron con su cuenta. */
+export class PropertyReportResolvedEvent {
+  constructor(
+    readonly propertyId: string,
+    readonly propertyTitle: string,
+    readonly upheld: boolean,
+    readonly reporterIds: string[],
   ) {}
 }
 

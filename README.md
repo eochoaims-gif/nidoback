@@ -208,6 +208,7 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | GET | `/properties/facets` | Ciudades, barrios y comodidades del catálogo publicado. |
 | GET | `/properties/map-points` | Marcadores del mapa con los filtros del catálogo. |
 | GET | `/properties/amenities` | Comodidades presentes en el catálogo. |
+| POST | `/properties/:slug/reports` | Denuncia un anuncio publicado, con o sin sesión. |
 | POST | `/properties/:slug/events` | Registra una visita o un contacto (`view`, `whatsapp`, `phone`, `email`). |
 | GET | `/properties/:slug` · `/:slug/related` · `/:slug/tour` | Ficha, relacionadas y recorrido 360°. |
 | GET | `/health` | Estado de la API y la BD. |
@@ -248,6 +249,7 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | GET · GET `stats` · GET `:id` · GET `:id/history` | `/admin/properties` | Listado con filtros y orden (hasta 100 por página), recuento por estado, detalle e historial. |
 | POST `:id/review` · POST `:id/status` · PATCH `:id/highlight` | `/admin/properties` | Moderación (`approve`, `reject`, `request_changes`), pausa y reactivación, y destacados. |
 | POST `bulk/preview` · POST `bulk` | `/admin/properties` | Acciones masivas por ids (100) o por filtro (500). |
+| GET · GET `stats` · GET `:id` · POST `:id/resolve` | `/admin/property-reports` | Denuncias agrupadas por anuncio (`dismiss`, `uphold`, `suspend`). |
 | GET · GET `:userId` · GET `:userId/documents/:kind/file` · POST `:userId/review` | `/admin/advertisers` | Verificación (`approve`, `reject`, `request_changes`, `suspend`). |
 | GET `stats` · POST `bulk/plan` | `/admin/advertisers` | Recuentos por verificación, tipo y plan (admiten `q`, `kind`, `plan`, `canton`); plan para hasta 100 anunciantes, con los no admitidos en `failed`. |
 | GET `stats` | `/admin/users` | Recuentos de cuentas: total, por rol, activas, bloqueadas e invitaciones pendientes. |
@@ -355,6 +357,14 @@ Contrato: `nido-marketplace/docs/contrato-admin-propiedades.md`.
 - **Privacidad:** sin cookies. No se guardan IP, navegador ni usuario, solo contadores diarios (`PropertyDailyStat`). Para no contar dos veces se usa una huella HMAC con una sal aleatoria diaria, distinta por anuncio; la sal y las huellas se borran al cambiar de día.
 - **Según el plan** (lo aplica la API, `performance-access.ts`): `private` o sin plan activo, totales de visitas y contactos a 7 y 30 días; `starter` añade tasa, 90 días, comparación y evolución diaria; `business` y `enterprise`, todo. Los planes creados por administración se tratan como `starter` si son mensuales y como `private` si son de pago único. Lo no incluido llega como `null`; pedirlo responde 403 `plan_feature_unavailable`.
 - **Comparación:** `previous` es `null` si el periodo anterior no se midió entero. Los contadores se conservan 760 días.
+
+## Denuncias de anuncios
+
+- **Envío:** `POST /properties/:slug/reports { reason, details? }`, con o sin sesión, 5 por hora e IP. `details` es obligatorio con `other`. El anunciante no puede denunciar su propio anuncio (403 `own_property`).
+- **Un caso por anuncio:** todas las denuncias pendientes de un anuncio forman un caso y generan un solo aviso a administración. Se guarda una por cuenta y hasta 100 por caso.
+- **Resolución:** `dismiss` (sin motivo), `uphold` (justificada, sin tocar el anuncio) o `suspend` (justificada y suspende el anuncio en la misma transacción; `note` es el motivo que ve el anunciante). `409` si otro administrador ya lo resolvió, si llegó otra denuncia (`expectedReportCount`) o si el anuncio ya no está publicado. Ninguna denuncia suspende un anuncio por sí sola.
+- **Privacidad:** el anunciante nunca sabe quién denunció ni que hubo denuncias. No se guarda la IP. Con sesión, quien denuncia recibe el resultado y la denuncia se incluye en su exportación.
+- **Conservación:** el caso sobrevive al borrado del anuncio y de las cuentas (sin vincularlo a ellas). Los resueltos se borran a los 365 días.
 
 ## Cuenta: exportación y eliminación (nLPD / RGPD)
 

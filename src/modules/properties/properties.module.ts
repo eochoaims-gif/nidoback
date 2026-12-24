@@ -21,6 +21,6 @@ import { VirtualToursService } from './tours/virtual-tours.service';
     VirtualToursService,
     PropertyExpirationScheduler,
   ],
-  exports: [PropertyMapper, AdvertiserEligibilityService],
+  exports: [PropertyMapper, AdminPropertiesService, AdvertiserEligibilityService],
 })
 export class PropertiesModule {}

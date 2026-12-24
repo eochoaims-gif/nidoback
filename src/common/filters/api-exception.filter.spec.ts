@@ -1,4 +1,5 @@
 import { ArgumentsHost, ForbiddenException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { Prisma } from '../../generated/prisma/client';
 import { ApiExceptionFilter } from './api-exception.filter';
 
 function run(exception: unknown) {
@@ -21,6 +22,16 @@ describe('ApiExceptionFilter', () => {
       code: 'not_found', details: { reason: 'property_not_found' },
     });
     expect(run(new ForbiddenException()).body.error.code).toBe('forbidden');
+  });
+
+  it.each(['P2039', 'P2010'])('un carácter nulo es un dato no válido, no un error interno (%s)', (code) => {
+    const meta = (originalCode: string) => ({ driverAdapterError: { cause: { originalCode } } });
+    const error = (originalCode?: string) =>
+      new Prisma.PrismaClientKnownRequestError('interno', { code, clientVersion: 'x', meta: originalCode ? meta(originalCode) : undefined });
+    expect(run(error('22021'))).toMatchObject({ status: 400, body: { error: { code: 'invalid_characters' } } });
+    // Cualquier otro error de la base sigue siendo interno.
+    expect(run(error('53300')).status).toBe(500);
+    expect(run(error()).status).toBe(500);
   });
 
   it('no expone detalles de errores inesperados', () => {

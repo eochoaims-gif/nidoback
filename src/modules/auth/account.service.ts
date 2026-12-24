@@ -27,7 +27,7 @@ export class AccountService {
       where: { id: userId },
       select: { id: true, email: true, name: true, role: true, intent: true, region: true, language: true, phone: true, createdAt: true, updatedAt: true },
     });
-    const [advertiser, properties, favorites, notifications, sessions, files, termsAcceptances] = await Promise.all([
+    const [advertiser, properties, favorites, notifications, sessions, files, termsAcceptances, propertyReports] = await Promise.all([
       this.prisma.advertiserProfile.findUnique({
         where: { userId },
         include: {
@@ -53,6 +53,11 @@ export class AccountService {
         select: { originalName: true, mimeType: true, size: true, visibility: true, createdAt: true, storageKey: true },
       }),
       this.prisma.termsAcceptance.findMany({ where: { userId }, select: { version: true, acceptedAt: true }, orderBy: { acceptedAt: 'asc' } }),
+      this.prisma.propertyReport.findMany({
+        where: { reporterId: userId },
+        select: { reason: true, details: true, createdAt: true, case: { select: { propertyTitle: true, status: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
     ]);
 
     this.security.record('account_data_exported', { userId });
@@ -73,6 +78,7 @@ export class AccountService {
       })),
       favorites: favorites.map((favorite) => ({ createdAt: favorite.createdAt, property: favorite.property })),
       notifications,
+      propertyReports,
       sessions,
       // Los documentos privados no se incluyen como enlace: se descargan con la sesión desde la API.
       files: files.map(({ storageKey, ...file }) => ({ ...file, url: file.visibility === 'public' ? this.files.urlFor({ storageKey, visibility: file.visibility }) : null })),

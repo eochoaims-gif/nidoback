@@ -46,11 +46,11 @@ export class NotificationsService {
   }
 
   /**
-   * El anuncio dejó de estar en revisión: los avisos `property_submitted` de todos los
-   * administradores quedan resueltos (y leídos). Devuelve a quién afectó.
+   * Ya no hay nada que revisar: los avisos de ese tipo sobre el anuncio quedan resueltos (y leídos)
+   * para todos los administradores. Devuelve a quién afectó.
    */
-  async resolveSubmitted(propertyId: string): Promise<string[]> {
-    const where = { type: NotificationType.property_submitted, propertyId, resolvedAt: null } satisfies Prisma.NotificationWhereInput;
+  async resolvePending(type: 'property_submitted' | 'property_reported', propertyId: string): Promise<string[]> {
+    const where = { type, propertyId, resolvedAt: null } satisfies Prisma.NotificationWhereInput;
     const affected = await this.prisma.notification.findMany({ where, select: { userId: true }, distinct: ['userId'] });
     if (!affected.length) return [];
     const now = new Date();

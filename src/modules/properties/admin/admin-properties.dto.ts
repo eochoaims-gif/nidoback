@@ -8,6 +8,7 @@ import {
 import { AdvertiserKind, Operation, PropertyStatus, PropertyType, VerificationStatus } from '../../../generated/prisma/client';
 import type { PropertyAdminStatusAction, PropertyReviewDecision } from '../../../common/events/domain-events';
 import { LEGACY_PROPERTY_ID } from '../../../common/pipes/parse-property-id.pipe';
+import { MAX_PAGE } from '../../../common/dto/pagination.dto';
 import { CsvToArray, StrictQueryBoolean, Trim } from '../../../common/utils/transformers';
 
 const INT4_MAX = 2_147_483_647;
@@ -67,7 +68,7 @@ export class AdminPropertiesFilterDto {
 
 export class AdminPropertiesQueryDto extends AdminPropertiesFilterDto {
   @ApiPropertyOptional({ default: 1, minimum: 1 })
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1_000_000)
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(MAX_PAGE)
   page = 1;
 
   @ApiPropertyOptional({ default: 25, minimum: 1, maximum: 100 })

@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import type { NotificationType } from '../../generated/prisma/client';
 import type { NotificationDto } from './notifications.dto';
 
 /** Mensajes que reciben los navegadores conectados al stream (`GET /me/notifications/stream`). */
 export type RealtimeMessage =
   | { event: 'notification'; id: string; data: { notification: NotificationDto; unreadCount: number } }
   /** Avisos que ya no requieren acción (otro administrador revisó o el anunciante retiró el anuncio). */
-  | { event: 'resolved'; data: { propertyId: string; unreadCount: number } }
+  | { event: 'resolved'; data: { notificationType: NotificationType; propertyId: string; unreadCount: number } }
   | { event: 'sync'; data: { unreadCount: number } };
 
 type Listener = (message: RealtimeMessage) => void;

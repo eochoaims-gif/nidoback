@@ -22,6 +22,28 @@ describe('Seguridad de las rutas (e2e)', () => {
     securityLog.mockClear();
   });
 
+  describe('Entradas extremas', () => {
+    it.each([
+      '/properties?q=%00', '/properties?city=%00', '/properties/%00', '/properties/%00/related',
+      '/properties?page=1000001', '/properties?page=999999999999999999', '/properties?page=99999999999999999999999', '/properties?page=-1',
+    ])('GET %s se rechaza sin error interno', async (path) => {
+      const res = await client(t).get(path);
+      expect([400, 404]).toContain(res.status);
+    });
+
+    it('la última página admitida responde vacía', async () => {
+      const res = await expectStatus(client(t).get('/properties?page=1000000&pageSize=50'), 200);
+      expect(res.body.items).toEqual([]);
+    });
+
+    it('un carácter nulo en el registro responde 400 y no crea la cuenta', async () => {
+      const email = 'nulo@e2e.nido.test';
+      const res = await client(t).post('/auth/register').send({ name: 'An\u0000a', email, password: strongPassword(), intent: 'buscar' });
+      expect([res.status, errorCode(res)]).toEqual([400, 'invalid_characters']);
+      expect(await t.prisma.user.count({ where: { email } })).toBe(0);
+    });
+  });
+
   describe('API1 · autorización a nivel de objeto', () => {
     it('un anunciante no ve, edita, borra ni cambia el estado de anuncios ajenos (404, no 403)', async () => {
       const api = client(t);

@@ -71,6 +71,9 @@ model User {
   files                   StoredFile[]
   termsAcceptances        TermsAcceptance[]
   propertyStatusHistories PropertyStatusHistory[]
+  propertyReports         PropertyReport[]
+  reportedCases           PropertyReportCase[]    @relation("ReportedOwner")
+  resolvedCases           PropertyReportCase[]    @relation("ReportResolver")
 }
 
 /// Constancia de que la cuenta aceptó los términos. No se edita: una versión nueva añade otra fila.
@@ -351,6 +354,7 @@ model Property {
   virtualTour VirtualTour?
   history     PropertyStatusHistory[]
   dailyStats  PropertyDailyStat[]
+  reportCases PropertyReportCase[]
 
   @@index([status, operation])
   @@index([status, updatedAt])
@@ -479,6 +483,11 @@ enum NotificationType {
   property_expiring
   property_paused
   property_reactivated
+  /// A administración: un anuncio recibió su primera denuncia pendiente.
+  property_reported
+  /// A quien denunció con su cuenta: resultado de la revisión.
+  report_upheld
+  report_dismissed
   verification_approved
   verification_rejected
   verification_changes_requested
@@ -531,6 +540,68 @@ model OutboxEvent {
   failedAt    DateTime?
 
   @@index([processedAt, failedAt, availableAt])
+}
+
+enum ReportReason {
+  fraud
+  incorrect_information
+  not_available
+  duplicate
+  inappropriate
+  other
+}
+
+enum ReportCaseStatus {
+  open
+  /// La denuncia estaba justificada.
+  upheld
+  dismissed
+}
+
+/// Denuncias de un mismo anuncio, que se resuelven juntas. Sobrevive al borrado del anuncio y de la cuenta:
+/// un anunciante no puede eliminar las pruebas.
+model PropertyReportCase {
+  id             String           @id @default(uuid())
+  propertyId     String?
+  ownerId        String?
+  /// Título al abrir el caso.
+  propertyTitle  String
+  status         ReportCaseStatus @default(open)
+  /// Id del anuncio mientras está abierto y null al resolverlo: garantiza un solo caso abierto por anuncio.
+  openKey        String?          @unique
+  reportCount    Int              @default(0)
+  openedAt       DateTime         @default(now())
+  lastReportAt   DateTime         @default(now())
+  resolvedAt     DateTime?
+  resolvedById   String?
+  /// Nota interna de administración; nunca se muestra al anunciante ni a quien denunció.
+  resolutionNote String?
+
+  property   Property?        @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  owner      User?            @relation("ReportedOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  resolvedBy User?            @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  reports    PropertyReport[]
+
+  @@index([status, lastReportAt])
+  @@index([propertyId])
+  @@index([ownerId])
+  @@index([resolvedById])
+}
+
+model PropertyReport {
+  id         String       @id @default(uuid())
+  caseId     String
+  /// null = visitante sin sesión o cuenta eliminada. No se guarda la IP.
+  reporterId String?
+  reason     ReportReason
+  details    String       @default("")
+  createdAt  DateTime     @default(now())
+
+  case     PropertyReportCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  reporter User?              @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+
+  @@unique([caseId, reporterId])
+  @@index([reporterId])
 }
 
 /// Suscripción Web Push de un navegador (una por dispositivo y cuenta).

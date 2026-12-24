@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { NotificationType } from '../../generated/prisma/client';
 import {
-  DomainEvents, PropertyExpiringEvent, PropertyReviewedEvent, PropertyStatusChangedByAdminEvent, PropertySubmittedEvent,
+  DomainEvents, PropertyExpiringEvent, PropertyReportedEvent, PropertyReportResolvedEvent, PropertyReviewedEvent, PropertyStatusChangedByAdminEvent, PropertySubmittedEvent,
   PropertyWithdrawnEvent,
   VerificationReviewedEvent,
 } from '../../common/events/domain-events';
@@ -54,7 +54,7 @@ export class NotificationsListener {
     });
     await this.delivery.deliver(created);
     // Ya revisado: el aviso deja de requerir acción para el resto de administradores.
-    await this.delivery.resolved(event.propertyId, await this.notifications.resolveSubmitted(event.propertyId));
+    await this.resolve(NotificationType.property_submitted, event.propertyId);
   }
 
   /** Un administrador pausó o reactivó el anuncio. */
@@ -87,7 +87,7 @@ export class NotificationsListener {
   @OnEvent(DomainEvents.PropertyWithdrawn, CONSUMER)
   async onPropertyWithdrawn(event: PropertyWithdrawnEvent, meta?: OutboxEventMeta): Promise<void> {
     requireMeta(meta);
-    await this.delivery.resolved(event.propertyId, await this.notifications.resolveSubmitted(event.propertyId));
+    await this.resolve(NotificationType.property_submitted, event.propertyId);
   }
 
   @OnEvent(DomainEvents.PropertyExpiring, CONSUMER)
@@ -100,6 +100,36 @@ export class NotificationsListener {
       params: { propertyTitle: event.propertyTitle },
     });
     await this.delivery.deliver(created);
+  }
+
+  /** Aviso a los administradores: un anuncio tiene denuncias por revisar (uno por caso, no por denuncia). */
+  @OnEvent(DomainEvents.PropertyReported, CONSUMER)
+  async onPropertyReported(event: PropertyReportedEvent, meta?: OutboxEventMeta): Promise<void> {
+    const { eventId } = requireMeta(meta);
+    const created = await this.notifications.createForEvent(await this.notifications.adminIds(), {
+      eventId,
+      type: NotificationType.property_reported,
+      propertyId: event.propertyId,
+      params: { propertyTitle: event.propertyTitle },
+    });
+    await this.delivery.deliver(created);
+  }
+
+  @OnEvent(DomainEvents.PropertyReportResolved, CONSUMER)
+  async onPropertyReportResolved(event: PropertyReportResolvedEvent, meta?: OutboxEventMeta): Promise<void> {
+    const { eventId } = requireMeta(meta);
+    const created = await this.notifications.createForEvent(event.reporterIds, {
+      eventId,
+      type: event.upheld ? NotificationType.report_upheld : NotificationType.report_dismissed,
+      propertyId: event.propertyId,
+      params: { propertyTitle: event.propertyTitle },
+    });
+    await this.delivery.deliver(created);
+    await this.resolve(NotificationType.property_reported, event.propertyId);
+  }
+
+  private async resolve(type: 'property_submitted' | 'property_reported', propertyId: string): Promise<void> {
+    await this.delivery.resolved(type, propertyId, await this.notifications.resolvePending(type, propertyId));
   }
 
   @OnEvent(DomainEvents.VerificationReviewed, CONSUMER)

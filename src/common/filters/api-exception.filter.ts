@@ -60,7 +60,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (parserError) return parserError;
 
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
-      const mapped = PRISMA_ERRORS[exception.code];
+      const mapped = isInvalidText(exception) ? INVALID_TEXT : PRISMA_ERRORS[exception.code];
       if (mapped) return { status: mapped.status, body: { code: mapped.code, message: mapped.message, details: {} } };
     }
 
@@ -85,6 +85,14 @@ const PRISMA_ERRORS: Record<string, { status: number; code: string; message: str
   P2003: { status: HttpStatus.BAD_REQUEST, code: 'invalid_reference', message: 'Referencia no válida.' },
   P2025: { status: HttpStatus.NOT_FOUND, code: 'not_found', message: 'Recurso no encontrado.' },
 };
+
+const INVALID_TEXT = { status: HttpStatus.BAD_REQUEST, code: 'invalid_characters', message: 'El texto contiene caracteres no admitidos.' };
+
+/** PostgreSQL no admite el carácter nulo en un texto (22021): es un dato no válido del cliente, no un fallo interno. */
+function isInvalidText(error: Prisma.PrismaClientKnownRequestError): boolean {
+  const { driverAdapterError } = (error.meta ?? {}) as { driverAdapterError?: { cause?: { originalCode?: unknown } } };
+  return driverAdapterError?.cause?.originalCode === '22021';
+}
 
 /** `PLAN_LIMIT_REACHED` → `plan_limit_reached`. */
 function toSnake(code: string): string {

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { Notification } from '../../generated/prisma/client';
+import type { Notification, NotificationType } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsPush } from './notifications-push.service';
 import { NotificationsRealtime } from './notifications-realtime.service';
@@ -47,11 +47,11 @@ export class NotificationsDelivery {
   }
 
   /** Avisa a quienes tenían el aviso de que ya no requiere acción (actualizan su contador). */
-  async resolved(propertyId: string, userIds: string[]): Promise<void> {
+  async resolved(type: NotificationType, propertyId: string, userIds: string[]): Promise<void> {
     await Promise.all(userIds.map(async (userId) => {
       try {
         const { count } = await this.notifications.unreadCount(userId);
-        this.realtime.publish(userId, { event: 'resolved', data: { propertyId, unreadCount: count } });
+        this.realtime.publish(userId, { event: 'resolved', data: { notificationType: type, propertyId, unreadCount: count } });
       } catch (error) {
         this.logger.warn(`Aviso de resolución no enviado: ${String(error)}`);
       }

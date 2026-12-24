@@ -19,6 +19,10 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "title": "Ajustes solicitados en su anuncio",
       "message": "Revisamos «{property}» y necesitamos algunos ajustes. Consulte los comentarios y vuelva a enviarlo a revisión."
     },
+    "property_expiring": {
+      "title": "Su anuncio está por vencer",
+      "message": "«{property}» dejará de mostrarse pronto en el catálogo. Revise la fecha en Mis propiedades."
+    },
     "property_paused": {
       "title": "Anuncio suspendido por administración",
       "message": "«{property}» ya no se muestra en el catálogo. Consulte el motivo, corríjalo y envíelo a revisión."
@@ -30,6 +34,18 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
     "property_submitted": {
       "title": "Nuevo anuncio por revisar",
       "message": "«{property}» se envió a revisión y espera su decisión."
+    },
+    "property_reported": {
+      "title": "Anuncio denunciado",
+      "message": "«{property}» recibió una denuncia y espera su revisión."
+    },
+    "report_upheld": {
+      "title": "Tomamos medidas sobre su denuncia",
+      "message": "Revisamos «{property}» y tomamos las medidas oportunas. Gracias por avisarnos."
+    },
+    "report_dismissed": {
+      "title": "Revisamos su denuncia",
+      "message": "Revisamos «{property}» y no encontramos motivos para actuar. Gracias por avisarnos."
     },
     "verification_approved": {
       "title": "Verificación aprobada",
@@ -61,6 +77,10 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "title": "Changes requested for your listing",
       "message": "We reviewed “{property}” and need a few changes. Check the comments and submit it for review again."
     },
+    "property_expiring": {
+      "title": "Your listing is about to expire",
+      "message": "“{property}” will soon stop being shown in the catalogue. Check the date in My properties."
+    },
     "property_paused": {
       "title": "Listing suspended by administration",
       "message": "“{property}” is no longer shown in the catalogue. Check the reason, correct it and submit it for review."
@@ -72,6 +92,18 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
     "property_submitted": {
       "title": "New listing to review",
       "message": "“{property}” was submitted for review and is awaiting your decision."
+    },
+    "property_reported": {
+      "title": "Listing reported",
+      "message": "“{property}” was reported and is awaiting your review."
+    },
+    "report_upheld": {
+      "title": "We acted on your report",
+      "message": "We reviewed “{property}” and took appropriate action. Thank you for letting us know."
+    },
+    "report_dismissed": {
+      "title": "We reviewed your report",
+      "message": "We reviewed “{property}” and found no reason to act. Thank you for letting us know."
     },
     "verification_approved": {
       "title": "Verification approved",
@@ -103,6 +135,10 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "title": "Anpassungen an Ihrem Inserat erforderlich",
       "message": "Wir haben «{property}» geprüft und benötigen einige Anpassungen. Lesen Sie die Kommentare und reichen Sie es erneut zur Prüfung ein."
     },
+    "property_expiring": {
+      "title": "Ihr Inserat läuft bald ab",
+      "message": "«{property}» wird bald nicht mehr im Katalog angezeigt. Prüfen Sie das Datum unter Meine Immobilien."
+    },
     "property_paused": {
       "title": "Inserat von der Administration gesperrt",
       "message": "«{property}» wird nicht mehr im Katalog angezeigt. Lesen Sie den Grund, korrigieren Sie das Inserat und reichen Sie es zur Prüfung ein."
@@ -114,6 +150,18 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
     "property_submitted": {
       "title": "Neues Inserat zur Prüfung",
       "message": "«{property}» wurde zur Prüfung eingereicht und wartet auf Ihre Entscheidung."
+    },
+    "property_reported": {
+      "title": "Inserat gemeldet",
+      "message": "«{property}» wurde gemeldet und wartet auf Ihre Prüfung."
+    },
+    "report_upheld": {
+      "title": "Wir haben auf Ihre Meldung reagiert",
+      "message": "Wir haben «{property}» geprüft und die nötigen Massnahmen ergriffen. Danke für Ihren Hinweis."
+    },
+    "report_dismissed": {
+      "title": "Wir haben Ihre Meldung geprüft",
+      "message": "Wir haben «{property}» geprüft und keinen Grund zum Handeln gefunden. Danke für Ihren Hinweis."
     },
     "verification_approved": {
       "title": "Verifizierung genehmigt",
@@ -145,6 +193,10 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "title": "Modifications demandées pour votre annonce",
       "message": "Nous avons examiné « {property} » et quelques modifications sont nécessaires. Consultez les commentaires et soumettez-la à nouveau à révision."
     },
+    "property_expiring": {
+      "title": "Votre annonce arrive à échéance",
+      "message": "« {property} » cessera bientôt d'être affichée dans le catalogue. Vérifiez la date dans Mes biens."
+    },
     "property_paused": {
       "title": "Annonce suspendue par l'administration",
       "message": "« {property} » n'est plus affichée dans le catalogue. Consultez le motif, corrigez l'annonce et soumettez-la à révision."
@@ -156,6 +208,18 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
     "property_submitted": {
       "title": "Nouvelle annonce à examiner",
       "message": "« {property} » a été soumise à révision et attend votre décision."
+    },
+    "property_reported": {
+      "title": "Annonce signalée",
+      "message": "« {property} » a été signalée et attend votre examen."
+    },
+    "report_upheld": {
+      "title": "Nous avons donné suite à votre signalement",
+      "message": "Nous avons examiné « {property} » et pris les mesures nécessaires. Merci de nous avoir prévenus."
+    },
+    "report_dismissed": {
+      "title": "Nous avons examiné votre signalement",
+      "message": "Nous avons examiné « {property} » et n'avons trouvé aucun motif d'intervention. Merci de nous avoir prévenus."
     },
     "verification_approved": {
       "title": "Vérification approuvée",
@@ -183,5 +247,5 @@ export function notificationText(
 ): { title: string; body: string } {
   const text = TEXTS[locale]?.[type] ?? TEXTS.es[type];
   if (!text) return { title: 'Nido', body: '' };
-  return { title: text.title, body: text.message.replace('{property}', params?.propertyTitle ?? '') };
+  return { title: text.title, body: text.message.replace('{property}', () => params?.propertyTitle ?? '') };
 }

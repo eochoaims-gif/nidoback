@@ -79,7 +79,7 @@ export class NotificationsPush {
     const payload: PushPayload = {
       ...text,
       tag: `nido-${notification.userId}`,
-      url: `/${segment}${recipient.role === Role.ADMIN ? '/admin/propiedades' : '/dashboard/notificaciones'}`,
+      url: `/${segment}${recipient.role === Role.ADMIN ? (notification.type === 'property_reported' ? '/admin/denuncias' : '/admin/propiedades') : '/dashboard/notificaciones'}`,
       notificationId: notification.id,
     };
     const body = JSON.stringify(payload);

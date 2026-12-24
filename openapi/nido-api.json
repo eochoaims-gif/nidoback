@@ -529,6 +529,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 1000000,
               "default": 1,
               "allOf": [
                 {
@@ -722,6 +723,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 1000000,
               "default": 1,
               "allOf": [
                 {
@@ -1058,6 +1060,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 1000000,
               "default": 1,
               "allOf": [
                 {
@@ -2626,6 +2629,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 1000000,
               "default": 1,
               "allOf": [
                 {
@@ -2789,6 +2793,263 @@
         "summary": "Rendimiento de un anuncio propio, con evolución diaria por canal (planes business y enterprise).",
         "tags": [
           "advertiser-performance"
+        ]
+      }
+    },
+    "/api/v1/properties/{slug}/reports": {
+      "post": {
+        "description": "Con sesión se avisa del resultado. Repetirla con la misma cuenta responde igual y no crea otra. 403 own_property si es propio.",
+        "operationId": "PropertyReportsController_create",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePropertyReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Denuncia un anuncio publicado, con o sin sesión (5 por hora).",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/admin/property-reports": {
+      "get": {
+        "operationId": "AdminReportsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 12,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "open",
+              "type": "string",
+              "enum": [
+                "open",
+                "resolved",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "reason",
+            "required": false,
+            "in": "query",
+            "description": "Casos con alguna denuncia por este motivo.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fraud",
+                "incorrect_information",
+                "not_available",
+                "duplicate",
+                "inappropriate",
+                "other"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Busca en el título y la ciudad del anuncio y en el nombre y correo del anunciante.",
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "lastReportAt",
+              "type": "string",
+              "enum": [
+                "lastReportAt",
+                "openedAt",
+                "reportCount"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Casos de anuncios denunciados: uno por anuncio, con todas sus denuncias.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/property-reports/stats": {
+      "get": {
+        "operationId": "AdminReportsController_stats",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Casos pendientes y resueltos (para el contador del menú).",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/property-reports/{id}": {
+      "get": {
+        "operationId": "AdminReportsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Caso con cada denuncia y quién la hizo, si tenía sesión.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/property-reports/{id}/resolve": {
+      "post": {
+        "description": "409 report_case_resolved, stale_report_case, property_deleted o invalid_status_transition (el anuncio ya no está publicado: use `uphold`).",
+        "operationId": "AdminReportsController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveReportCaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Resuelve el caso y, con `suspend`, suspende el anuncio a la vez.",
+        "tags": [
+          "admin"
         ]
       }
     },
@@ -3220,6 +3481,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 1000000,
               "default": 1,
               "allOf": [
                 {
@@ -3663,6 +3925,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 1000000,
               "default": 1,
               "allOf": [
                 {
@@ -4024,6 +4287,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 1000000,
               "default": 1,
               "allOf": [
                 {
@@ -4444,6 +4708,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 1000000,
               "default": 1,
               "allOf": [
                 {
@@ -5910,6 +6175,64 @@
         },
         "required": [
           "type"
+        ]
+      },
+      "CreatePropertyReportDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "enum": [
+              "fraud",
+              "incorrect_information",
+              "not_available",
+              "duplicate",
+              "inappropriate",
+              "other"
+            ],
+            "type": "string"
+          },
+          "details": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000,
+            "description": "Obligatorio si `reason` es `other`."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ResolveReportCaseDto": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "enum": [
+              "dismiss",
+              "uphold",
+              "suspend"
+            ],
+            "type": "string",
+            "description": "`dismiss`: sin motivo. `uphold`: justificada, sin tocar el anuncio. `suspend`: justificada y suspende el anuncio."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "Solo con `suspend`, obligatorio: motivo que verá el anunciante. No debe identificar a quien denunció."
+          },
+          "internalNote": {
+            "type": "string",
+            "maxLength": 600,
+            "description": "Nota interna de administración."
+          },
+          "expectedReportCount": {
+            "type": "number",
+            "minimum": 1,
+            "description": "`reportCount` que se está viendo. Si llegó otra denuncia: 409 stale_report_case."
+          }
+        },
+        "required": [
+          "decision"
         ]
       },
       "SyncFavoritesDto": {

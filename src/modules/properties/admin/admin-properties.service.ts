@@ -310,56 +310,63 @@ export class AdminPropertiesService {
   }
 
   /** Cambio de estado, historial y evento se confirman juntos (Transactional Outbox). */
-  private async apply(adminId: string, id: string, action: AdminPropertyAction, options: ApplyOptions): Promise<void> {
+  private apply(adminId: string, id: string, action: AdminPropertyAction, options: ApplyOptions): Promise<void> {
+    return this.prisma.$transaction((tx) => this.applyIn(tx, adminId, id, action, options));
+  }
+
+  /** Suspende dentro de una transacción ajena (denuncias). Quien llama despacha el outbox al confirmar. */
+  suspendIn(tx: Prisma.TransactionClient, adminId: string, id: string, note: string): Promise<void> {
+    return this.applyIn(tx, adminId, id, 'pause', { note });
+  }
+
+  private async applyIn(tx: Prisma.TransactionClient, adminId: string, id: string, action: AdminPropertyAction, options: ApplyOptions): Promise<void> {
     const { to, history } = ACTIONS[action];
     const note = action === 'approve' ? null : options.note || null;
-    await this.prisma.$transaction(async (tx) => {
-      const property = await tx.property.findUnique({
-        where: { id },
-        select: {
-          ownerId: true, title: true, status: true, operation: true, updatedAt: true, expiresAt: true,
-          owner: { select: { blockedAt: true, advertiser: { select: { verificationStatus: true, plan: { select: { durationDays: true } } } } } },
-        },
-      });
-      if (!property) throw notFound();
-      if (options.expectedUpdatedAt && new Date(options.expectedUpdatedAt).getTime() !== property.updatedAt.getTime()) throw stale();
-
-      const now = new Date();
-      const expired = action === 'reactivate' && property.expiresAt !== null && property.expiresAt <= now;
-      if (expired || ACTIONS[action].from !== property.status || !PropertyStatusMachine.canTransition(property.status, to, 'admin', property.operation)) {
-        throw new ConflictException({
-          code: 'INVALID_STATUS_TRANSITION',
-          message: expired ? 'El anuncio ha vencido.' : `No se puede aplicar "${action}" a un anuncio en estado ${property.status}.`,
-        });
-      }
-      const suspended = property.owner.advertiser?.verificationStatus === VerificationStatus.suspended;
-      if (action === 'reactivate' && (property.owner.blockedAt || suspended)) {
-        throw new ConflictException({ code: 'OWNER_NOT_ACTIVE', message: 'El anunciante está bloqueado o suspendido.' });
-      }
-
-      const durationDays = property.owner.advertiser?.plan?.durationDays ?? null;
-      const data: Prisma.PropertyUpdateManyMutationInput = { status: to };
-      if (action === 'approve') {
-        data.moderationNote = null;
-        data.publishedAt = now;
-        data.expiresAt = durationDays ? new Date(now.getTime() + durationDays * DAY_MS) : null;
-      } else {
-        // Al reactivar se borra; en los demás casos es el motivo que ve el anunciante.
-        data.moderationNote = action === 'reactivate' ? null : note;
-      }
-      // La condición impide pisar un cambio simultáneo de otro administrador o del anunciante.
-      const { count } = await tx.property.updateMany({ where: { id, status: property.status, updatedAt: property.updatedAt }, data });
-      if (!count) throw stale();
-
-      await recordPropertyHistory(tx, {
-        propertyId: id, actorId: adminId, action: history, fromStatus: property.status, toStatus: to, note, bulkId: options.bulkId,
-      });
-      if (action === 'pause' || action === 'reactivate') {
-        await this.outbox.enqueue(tx, DomainEvents.PropertyStatusChangedByAdmin, new PropertyStatusChangedByAdminEvent(id, property.ownerId, property.title, action, note));
-      } else {
-        await this.outbox.enqueue(tx, DomainEvents.PropertyReviewed, new PropertyReviewedEvent(id, property.ownerId, property.title, action, to, note));
-      }
+    const property = await tx.property.findUnique({
+      where: { id },
+      select: {
+        ownerId: true, title: true, status: true, operation: true, updatedAt: true, expiresAt: true,
+        owner: { select: { blockedAt: true, advertiser: { select: { verificationStatus: true, plan: { select: { durationDays: true } } } } } },
+      },
     });
+    if (!property) throw notFound();
+    if (options.expectedUpdatedAt && new Date(options.expectedUpdatedAt).getTime() !== property.updatedAt.getTime()) throw stale();
+
+    const now = new Date();
+    const expired = action === 'reactivate' && property.expiresAt !== null && property.expiresAt <= now;
+    if (expired || ACTIONS[action].from !== property.status || !PropertyStatusMachine.canTransition(property.status, to, 'admin', property.operation)) {
+      throw new ConflictException({
+        code: 'INVALID_STATUS_TRANSITION',
+        message: expired ? 'El anuncio ha vencido.' : `No se puede aplicar "${action}" a un anuncio en estado ${property.status}.`,
+      });
+    }
+    const suspended = property.owner.advertiser?.verificationStatus === VerificationStatus.suspended;
+    if (action === 'reactivate' && (property.owner.blockedAt || suspended)) {
+      throw new ConflictException({ code: 'OWNER_NOT_ACTIVE', message: 'El anunciante está bloqueado o suspendido.' });
+    }
+
+    const durationDays = property.owner.advertiser?.plan?.durationDays ?? null;
+    const data: Prisma.PropertyUpdateManyMutationInput = { status: to };
+    if (action === 'approve') {
+      data.moderationNote = null;
+      data.publishedAt = now;
+      data.expiresAt = durationDays ? new Date(now.getTime() + durationDays * DAY_MS) : null;
+    } else {
+      // Al reactivar se borra; en los demás casos es el motivo que ve el anunciante.
+      data.moderationNote = action === 'reactivate' ? null : note;
+    }
+    // La condición impide pisar un cambio simultáneo de otro administrador o del anunciante.
+    const { count } = await tx.property.updateMany({ where: { id, status: property.status, updatedAt: property.updatedAt }, data });
+    if (!count) throw stale();
+
+    await recordPropertyHistory(tx, {
+      propertyId: id, actorId: adminId, action: history, fromStatus: property.status, toStatus: to, note, bulkId: options.bulkId,
+    });
+    if (action === 'pause' || action === 'reactivate') {
+      await this.outbox.enqueue(tx, DomainEvents.PropertyStatusChangedByAdmin, new PropertyStatusChangedByAdminEvent(id, property.ownerId, property.title, action, note));
+    } else {
+      await this.outbox.enqueue(tx, DomainEvents.PropertyReviewed, new PropertyReviewedEvent(id, property.ownerId, property.title, action, to, note));
+    }
   }
 
   // ───────── Vistas ─────────

@@ -18,6 +18,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { PerformanceModule } from './modules/performance/performance.module';
 import { PlansModule } from './modules/plans/plans.module';
 import { PropertiesModule } from './modules/properties/properties.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -42,6 +43,7 @@ import { OutboxModule } from './modules/outbox/outbox.module';
     PlansModule,
     PropertiesModule,
     PerformanceModule,
+    ReportsModule,
     FavoritesModule,
     AdvertisersModule,
     NotificationsModule,
