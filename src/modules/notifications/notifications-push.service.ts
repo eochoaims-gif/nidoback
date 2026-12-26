@@ -1,10 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import webpush, { WebPushError } from 'web-push';
-import { Locale, Role, type Notification } from '../../generated/prisma/client';
+import type { Locale, Notification, Role } from '../../generated/prisma/client';
 import type { EnvironmentVariables } from '../../config/env.validation';
 import { PrismaService } from '../../prisma/prisma.service';
-import { notificationText } from './notification-texts';
+import { LOCALE_SEGMENT } from '../../common/utils/web-url';
+import { notificationPath, notificationText } from './notification-texts';
 import type { PushSubscriptionDto } from './notifications.dto';
 
 /** Lo que recibe el Service Worker del navegador (`public/nido-notifications-sw.js`). */
@@ -18,7 +19,6 @@ export interface PushPayload {
   notificationId: string;
 }
 
-const LOCALE_SEGMENT: Record<Locale, string> = { es: 'es', en: 'en', de_CH: 'de-CH', fr: 'fr' };
 /** Si el navegador está apagado más tiempo, el aviso se descarta (seguirá en la bandeja). */
 const PUSH_TTL_SECONDS = 24 * 60 * 60;
 
@@ -79,7 +79,7 @@ export class NotificationsPush {
     const payload: PushPayload = {
       ...text,
       tag: `nido-${notification.userId}`,
-      url: `/${segment}${recipient.role === Role.ADMIN ? (notification.type === 'property_reported' ? '/admin/denuncias' : '/admin/propiedades') : '/dashboard/notificaciones'}`,
+      url: `/${segment}${notificationPath(notification.type, recipient.role)}`,
       notificationId: notification.id,
     };
     const body = JSON.stringify(payload);

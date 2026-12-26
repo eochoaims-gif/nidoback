@@ -22,6 +22,7 @@ export class UserDto {
   @ApiProperty() region!: string;
   @ApiProperty({ enum: API_LOCALES }) language!: ApiLocale;
   @ApiProperty({ type: String, nullable: true, example: '+41791234567' }) phone!: string | null;
+  @ApiProperty({ description: 'Ha confirmado que la dirección es suya.' }) emailVerified!: boolean;
   @ApiProperty() createdAt!: string;
 }
 
@@ -35,6 +36,7 @@ export function toUserDto(user: User): UserDto {
     region: user.region,
     language: toApiLocale(user.language),
     phone: user.phone,
+    emailVerified: user.emailVerifiedAt !== null,
     createdAt: user.createdAt.toISOString(),
   };
 }

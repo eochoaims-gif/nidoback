@@ -2,11 +2,13 @@ import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../../config/env.validation';
 import { LogMailer } from './log-mailer';
+import { MailQueue } from './mail-queue.service';
 import { Mailer } from './mailer';
 
 @Global()
 @Module({
   providers: [
+    MailQueue,
     {
       provide: Mailer,
       inject: [ConfigService],
@@ -19,6 +21,6 @@ import { Mailer } from './mailer';
       },
     },
   ],
-  exports: [Mailer],
+  exports: [Mailer, MailQueue],
 })
 export class MailModule {}

@@ -58,11 +58,16 @@ model User {
   lockedUntil         DateTime?
   /// Última vez que se le mostraron sus notificaciones: el resumen «desde su última visita» cuenta las posteriores.
   notificationsSeenAt DateTime?
+  /// null = no ha demostrado que la dirección es suya: no se le envían avisos por correo.
+  emailVerifiedAt     DateTime?
+  /// Categorías de avisos que no quiere recibir por correo (`EMAIL_CATEGORIES`).
+  emailOptOut         String[]       @default([])
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
   refreshTokens           RefreshToken[]
   passwordResetTokens     PasswordResetToken[]
+  emailJobs               EmailJob[]
   advertiser              AdvertiserProfile?
   properties              Property[]
   favorites               Favorite[]
@@ -100,6 +105,8 @@ model PasswordResetToken {
   expiresAt   DateTime
   usedAt      DateTime?
   requestedIp String?
+  /// Se envió al correo de la cuenta: usarlo demuestra que la dirección es suya. Una invitación la entrega un administrador.
+  emailed     Boolean   @default(false)
   createdAt   DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -545,6 +552,49 @@ model OutboxEvent {
   failedAt    DateTime?
 
   @@index([processedAt, failedAt, availableAt])
+}
+
+enum EmailKind {
+  email_verification
+  /// Aviso de la bandeja, también por correo.
+  notification
+  order_paid
+  order_refunded
+}
+
+enum EmailJobStatus {
+  pending
+  sent
+  /// Ya no procedía (caducado, aviso resuelto, cuenta bloqueada…).
+  skipped
+  /// Agotó los reintentos o el proveedor lo rechazó.
+  failed
+}
+
+/// Cola de correos. No guarda el texto ni la dirección: se redacta al enviarlo.
+model EmailJob {
+  id          String         @id @default(uuid())
+  userId      String
+  kind        EmailKind
+  /// Notificación o pedido del que trata.
+  refId       String?
+  dedupeKey   String?        @unique
+  /// Driver que debe enviarlo (MAIL_DRIVER): dos entornos con la misma base no se quitan los correos.
+  driver      String
+  status      EmailJobStatus @default(pending)
+  attempts    Int            @default(0)
+  availableAt DateTime       @default(now())
+  lockedUntil DateTime?
+  expiresAt   DateTime
+  lastError   String?
+  sentAt      DateTime?
+  createdAt   DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, driver, availableAt])
+  @@index([userId, kind, createdAt])
+  @@index([expiresAt])
 }
 
 enum ReportReason {

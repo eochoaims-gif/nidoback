@@ -25,9 +25,9 @@ export class AccountService {
   async export(userId: string): Promise<Record<string, unknown>> {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { id: true, email: true, name: true, role: true, intent: true, region: true, language: true, phone: true, createdAt: true, updatedAt: true },
+      select: { id: true, email: true, name: true, role: true, intent: true, region: true, language: true, phone: true, emailVerifiedAt: true, emailOptOut: true, createdAt: true, updatedAt: true },
     });
-    const [advertiser, properties, favorites, notifications, sessions, files, termsAcceptances, propertyReports, orders] = await Promise.all([
+    const [advertiser, properties, favorites, notifications, sessions, files, termsAcceptances, propertyReports, orders, emails] = await Promise.all([
       this.prisma.advertiserProfile.findUnique({
         where: { userId },
         include: {
@@ -66,6 +66,7 @@ export class AccountService {
         },
         orderBy: { number: 'asc' },
       }),
+      this.prisma.emailJob.findMany({ where: { userId }, select: { kind: true, status: true, createdAt: true, sentAt: true }, orderBy: { createdAt: 'asc' } }),
     ]);
 
     this.security.record('account_data_exported', { userId });
@@ -88,6 +89,7 @@ export class AccountService {
       notifications,
       propertyReports,
       orders,
+      emails,
       sessions,
       // Los documentos privados no se incluyen como enlace: se descargan con la sesión desde la API.
       files: files.map(({ storageKey, ...file }) => ({ ...file, url: file.visibility === 'public' ? this.files.urlFor({ storageKey, visibility: file.visibility }) : null })),

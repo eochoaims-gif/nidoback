@@ -6,7 +6,7 @@ import type { EnvironmentVariables } from '../../config/env.validation';
 import type { RequestMeta } from '../../common/utils/request-meta';
 import { Role } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { Mailer } from '../mail/mailer';
+import { Mailer, sendWithRetry } from '../mail/mailer';
 import { passwordChangedEmail, passwordResetEmail } from '../mail/templates/password-emails';
 import { toApiLocale } from '../users/user.mapper';
 import { PasswordHasher, PENDING_PASSWORD_HASH } from './password-hasher.service';
@@ -64,26 +64,26 @@ export class PasswordResetService {
     this.security.record('password_reset_requested', { userId: user.id, ip: meta.ip });
 
     const ttlMinutes = this.config.get('PASSWORD_RESET_TTL_MINUTES', { infer: true });
-    const { token } = await this.createToken(user.id, ttlMinutes, now, meta.ip);
+    const { token } = await this.createToken(user.id, ttlMinutes, now, { emailed: true, ip: meta.ip });
     const locale = toApiLocale(user.language);
-    await this.mailer.send(passwordResetEmail(user.email, locale, { name: user.name, url: this.buildUrl(locale, token), ttlMinutes }));
+    await sendWithRetry(this.mailer, passwordResetEmail(user.email, locale, { name: user.name, url: this.buildUrl(locale, token), ttlMinutes }));
     return token;
   }
 
   /** Enlace para elegir contraseña sin enviarlo por correo (invitación de un administrador). Anula los anteriores. */
   async createLink(userId: string, ttlMinutes: number): Promise<{ url: string; expiresAt: Date }> {
     const { language } = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { language: true } });
-    const { token, expiresAt } = await this.createToken(userId, ttlMinutes, new Date());
+    const { token, expiresAt } = await this.createToken(userId, ttlMinutes, new Date(), { emailed: false });
     return { url: this.buildUrl(toApiLocale(language), token), expiresAt };
   }
 
-  private async createToken(userId: string, ttlMinutes: number, now: Date, ip?: string | null): Promise<{ token: string; expiresAt: Date }> {
+  private async createToken(userId: string, ttlMinutes: number, now: Date, origin: { emailed: boolean; ip?: string | null }): Promise<{ token: string; expiresAt: Date }> {
     const token = randomBytes(RESET_TOKEN_BYTES).toString('base64url');
     const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000);
     await this.prisma.$transaction([
       // Solo vale el último enlace emitido.
       this.prisma.passwordResetToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } }),
-      this.prisma.passwordResetToken.create({ data: { userId, tokenHash: hashResetToken(token), expiresAt, requestedIp: ip?.slice(0, 64) ?? null } }),
+      this.prisma.passwordResetToken.create({ data: { userId, tokenHash: hashResetToken(token), expiresAt, requestedIp: origin.ip?.slice(0, 64) ?? null, emailed: origin.emailed } }),
     ]);
     return { token, expiresAt };
   }
@@ -113,7 +113,10 @@ export class PasswordResetService {
       // Nueva contraseña, access tokens revocados (`tokenVersion`) y bloqueo por intentos levantado.
       await tx.user.update({
         where: { id: record.userId },
-        data: { passwordHash, tokenVersion: { increment: 1 }, failedLoginCount: 0, lockedUntil: null },
+        data: {
+          passwordHash, tokenVersion: { increment: 1 }, failedLoginCount: 0, lockedUntil: null,
+          ...(record.emailed && !record.user.emailVerifiedAt ? { emailVerifiedAt: now } : {}),
+        },
       });
       await tx.passwordResetToken.updateMany({ where: { userId: record.userId, usedAt: null }, data: { usedAt: now } });
       await tx.refreshToken.updateMany({ where: { userId: record.userId, revokedAt: null }, data: { revokedAt: now } });
@@ -123,8 +126,7 @@ export class PasswordResetService {
 
     const { user } = record;
     this.security.record('password_reset_completed', { userId: user.id });
-    void this.mailer
-      .send(passwordChangedEmail(user.email, toApiLocale(user.language), user.name))
+    void sendWithRetry(this.mailer, passwordChangedEmail(user.email, toApiLocale(user.language), user.name))
       .catch((error: unknown) => this.logger.error('No se pudo enviar el aviso de cambio de contraseña', String(error)));
   }
 

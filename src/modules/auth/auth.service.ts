@@ -1,9 +1,10 @@
 import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
-import { AdvertiserKind, Prisma, RegisterIntent, Role, VerificationStatus, type User } from '../../generated/prisma/client';
+import { AdvertiserKind, EmailKind, Prisma, RegisterIntent, Role, VerificationStatus, type User } from '../../generated/prisma/client';
 import type { RequestMeta } from '../../common/utils/request-meta';
 import { PrismaService } from '../../prisma/prisma.service';
 import { fromApiLocale, toUserDto } from '../users/user.mapper';
 import type { AuthResponseDto, LoginDto, RegisterDto, RegisterProfile } from './dto/auth.dto';
+import { MailQueue } from '../mail/mail-queue.service';
 import { PasswordHasher } from './password-hasher.service';
 import { assertAcceptablePassword } from '../../common/security/password-policy';
 import { SecurityEvents } from '../../common/security/security-events.service';
@@ -31,6 +32,7 @@ export class AuthService {
     private readonly hasher: PasswordHasher,
     private readonly tokens: TokenService,
     private readonly security: SecurityEvents,
+    private readonly mail: MailQueue,
   ) {}
 
   async register(dto: RegisterDto, meta: RequestMeta): Promise<AuthSession> {
@@ -72,6 +74,9 @@ export class AuthService {
       throw error;
     });
 
+    // La cuenta ya existe: si no se pudiera encolar, el usuario puede pedir el correo de nuevo.
+    await this.mail.enqueue(this.prisma, [{ userId: user.id, kind: EmailKind.email_verification }]).catch(() => 0);
+    this.mail.dispatch();
     return this.createSession(user, meta);
   }
 

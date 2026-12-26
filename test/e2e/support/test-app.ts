@@ -14,9 +14,16 @@ import { PrismaService } from '../../../src/prisma/prisma.service';
 
 /** Buzón en memoria: sustituye al Mailer real para leer los enlaces que envía la API. */
 export class MemoryMailer extends Mailer {
+  readonly id = 'memory';
+  /** Apagado por defecto, como en producción sin proveedor: solo salen los correos de contraseña. */
+  enabled = false;
   readonly sent: MailMessage[] = [];
+  /** Errores que lanzarán los próximos envíos. */
+  readonly failures: Error[] = [];
 
   async send(message: MailMessage): Promise<void> {
+    const failure = this.failures.shift();
+    if (failure) throw failure;
     this.sent.push(message);
   }
 

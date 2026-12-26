@@ -14,6 +14,8 @@ import { UsersService } from '../users/users.service';
 import { UserDto } from '../users/user.mapper';
 import { ChangePasswordDto } from '../users/dto/users.dto';
 import { AuthResponseDto, ForgotPasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto/auth.dto';
+import { VerifyEmailDto } from './dto/email.dto';
+import { EmailVerificationService } from './email-verification.service';
 import { AuthService, type AuthSession } from './auth.service';
 import { PasswordResetService } from './password-reset.service';
 import { clearSessionCookies, REFRESH_COOKIE, setSessionCookies } from './refresh-cookie';
@@ -28,6 +30,7 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly users: UsersService,
     private readonly passwordReset: PasswordResetService,
+    private readonly emails: EmailVerificationService,
   ) {}
 
   @Public()
@@ -120,6 +123,18 @@ export class AuthController {
   async resetPassword(@Body() dto: ResetPasswordDto, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.passwordReset.reset(dto.token, dto.newPassword);
     clearSessionCookies(res);
+  }
+
+  /** Pública: el enlace puede abrirse en un dispositivo sin sesión. */
+  @Public()
+  @Throttle(AUTH_THROTTLE)
+  @Post('email/verify')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Confirma el correo con el token del enlace. Repetirlo no es un error.' })
+  @ApiNoContentResponse()
+  @ApiBadRequestResponse({ description: '`invalid_verification_token` si el enlace no es válido o caducó.' })
+  verifyEmail(@Body() dto: VerifyEmailDto): Promise<void> {
+    return this.emails.verify(dto.token);
   }
 
   private respond(session: AuthSession, res: Response): AuthResponseDto {

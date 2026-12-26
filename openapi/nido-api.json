@@ -221,6 +221,34 @@
         ]
       }
     },
+    "/api/v1/auth/email/verify": {
+      "post": {
+        "operationId": "AuthController_verifyEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`invalid_verification_token` si el enlace no es válido o caducó."
+          }
+        },
+        "summary": "Confirma el correo con el token del enlace. Repetirlo no es un error.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/users/me/export": {
       "get": {
         "operationId": "AccountController_export",
@@ -324,6 +352,90 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/email": {
+      "get": {
+        "operationId": "AccountEmailController_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Estado del correo de la cuenta y qué avisos recibe.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/email/preferences": {
+      "patch": {
+        "operationId": "AccountEmailController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmailPreferencesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Elige qué avisos recibir por correo.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/email/verification": {
+      "post": {
+        "operationId": "AccountEmailController_resend",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reenvía el enlace de verificación. 409 email_already_verified o email_disabled; 429 (reason email_recently_sent).",
         "tags": [
           "users"
         ]
@@ -5908,6 +6020,10 @@
             "nullable": true,
             "example": "+41791234567"
           },
+          "emailVerified": {
+            "type": "boolean",
+            "description": "Ha confirmado que la dirección es suya."
+          },
           "createdAt": {
             "type": "string"
           }
@@ -5921,6 +6037,7 @@
           "region",
           "language",
           "phone",
+          "emailVerified",
           "createdAt"
         ]
       },
@@ -6021,6 +6138,20 @@
           "newPassword"
         ]
       },
+      "VerifyEmailDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^[\\w-]+\\.[\\w-]+\\.[\\w-]+$",
+            "description": "Token del enlace (JWT)."
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
       "DeleteAccountDto": {
         "type": "object",
         "properties": {
@@ -6034,6 +6165,19 @@
         "required": [
           "password"
         ]
+      },
+      "UpdateEmailPreferencesDto": {
+        "type": "object",
+        "properties": {
+          "properties": {
+            "type": "boolean",
+            "description": "Anuncios: revisión, vencimiento, suspensión y denuncias."
+          },
+          "verification": {
+            "type": "boolean",
+            "description": "Verificación de la cuenta de anunciante."
+          }
+        }
       },
       "UpdateMeDto": {
         "type": "object",

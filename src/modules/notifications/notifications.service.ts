@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { NotificationType, Prisma, Role, type Notification } from '../../generated/prisma/client';
 import { paginate, type Paginated } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsEmail } from './notifications-email.service';
 import {
   CATEGORY_TYPES, categoryOf, type NotificationDto, type NotificationsQueryDto, type NotificationsSummaryDto,
   type UpdateNotificationDto,
@@ -20,24 +21,34 @@ const UNREAD = { deletedAt: null, archivedAt: null, readAt: null } satisfies Pri
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly email: NotificationsEmail,
+  ) {}
 
   /**
    * Crea la notificación del evento para cada destinatario y devuelve SOLO las recién creadas:
    * si el evento se reprocesa (entrega al menos una vez), no se duplica ni se vuelve a avisar.
+   * El correo se encola en la misma transacción: no se pierde si el proceso cae justo después.
    */
-  createForEvent(userIds: string[], input: EventNotificationInput): Promise<Notification[]> {
-    if (!userIds.length) return Promise.resolve([]);
-    return this.prisma.notification.createManyAndReturn({
-      data: userIds.map((userId) => ({
-        userId,
-        eventId: input.eventId,
-        type: input.type,
-        propertyId: input.propertyId,
-        params: input.params ?? Prisma.JsonNull,
-      })),
-      skipDuplicates: true,
+  async createForEvent(userIds: string[], input: EventNotificationInput): Promise<Notification[]> {
+    if (!userIds.length) return [];
+    const created = await this.prisma.$transaction(async (tx) => {
+      const notifications = await tx.notification.createManyAndReturn({
+        data: userIds.map((userId) => ({
+          userId,
+          eventId: input.eventId,
+          type: input.type,
+          propertyId: input.propertyId,
+          params: input.params ?? Prisma.JsonNull,
+        })),
+        skipDuplicates: true,
+      });
+      await this.email.enqueue(tx, notifications);
+      return notifications;
     });
+    this.email.dispatch();
+    return created;
   }
 
   adminIds(): Promise<string[]> {

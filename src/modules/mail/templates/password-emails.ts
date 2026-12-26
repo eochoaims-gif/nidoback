@@ -1,5 +1,6 @@
 import type { ApiLocale } from '../../users/user.mapper';
 import type { MailMessage } from '../mailer';
+import { htmlFromText } from './layout';
 
 /*
  * Textos de los correos de contraseña en los cuatro idiomas de Nido.
@@ -28,6 +29,10 @@ const RESET: Record<ApiLocale, (p: ResetParams) => Omit<MailMessage, 'to'>> = {
   }),
 };
 
+const RESET_LABEL: Record<ApiLocale, string> = {
+  es: 'Elegir una contraseña nueva', en: 'Choose a new password', 'de-CH': 'Neues Passwort wählen', fr: 'Choisir un nouveau mot de passe',
+};
+
 const CHANGED: Record<ApiLocale, (name: string) => Omit<MailMessage, 'to'>> = {
   es: (name) => ({
     subject: 'Su contraseña de Nido se ha cambiado',
@@ -48,9 +53,11 @@ const CHANGED: Record<ApiLocale, (name: string) => Omit<MailMessage, 'to'>> = {
 };
 
 export function passwordResetEmail(to: string, locale: ApiLocale, params: ResetParams): MailMessage {
-  return { to, ...RESET[locale](params) };
+  const { subject, text } = RESET[locale](params);
+  return { to, subject, text, html: htmlFromText(locale, subject, text, { label: RESET_LABEL[locale], url: params.url }) };
 }
 
 export function passwordChangedEmail(to: string, locale: ApiLocale, name: string): MailMessage {
-  return { to, ...CHANGED[locale](name) };
+  const { subject, text } = CHANGED[locale](name);
+  return { to, subject, text, html: htmlFromText(locale, subject, text) };
 }

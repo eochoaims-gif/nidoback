@@ -1,4 +1,4 @@
-import type { Locale, NotificationType } from '../../generated/prisma/client';
+import { type Locale, type NotificationType, Role } from '../../generated/prisma/client';
 
 /**
  * Textos de las notificaciones push (se muestran con Nido cerrado, sin la traducción de la web).
@@ -239,6 +239,16 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
     }
   }
 };
+
+/** Página de la web donde se ve el aviso. */
+export function notificationPath(type: NotificationType, role: Role): string {
+  if (role !== Role.ADMIN) return '/dashboard/notificaciones';
+  return type === 'property_reported' ? '/admin/denuncias' : '/admin/propiedades';
+}
+
+export function hasNotificationText(type: NotificationType): boolean {
+  return TEXTS.es[type] !== undefined;
+}
 
 export function notificationText(
   locale: Locale,

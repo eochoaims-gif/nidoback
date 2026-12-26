@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { PaymentsModule } from '../payments/payments.module';
 import { AdminOrdersController, AdminPaymentsController, MyOrdersController, PaymentsController } from './orders.controller';
 import { OrdersScheduler } from './orders.scheduler';
+import { OrdersEmail } from './orders-email.service';
 import { OrdersService } from './orders.service';
 import { AdminServicesController, ServicesController } from './services.controller';
 import { ServicesService } from './services.service';
@@ -10,6 +11,6 @@ import { ServicesService } from './services.service';
 @Module({
   imports: [PaymentsModule],
   controllers: [ServicesController, AdminServicesController, MyOrdersController, AdminOrdersController, AdminPaymentsController, PaymentsController],
-  providers: [ServicesService, OrdersService, OrdersScheduler],
+  providers: [OrdersEmail, ServicesService, OrdersService, OrdersScheduler],
 })
 export class OrdersModule {}

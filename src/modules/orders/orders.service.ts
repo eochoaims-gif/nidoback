@@ -11,6 +11,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { type PaymentNotice, PaymentProvider } from '../payments/payment-provider';
 import { type ApiLocale, toApiLocale } from '../users/user.mapper';
 import { activateOrder } from './order-activation';
+import { OrdersEmail } from './orders-email.service';
 import {
   type AdminOrderDetailDto, type AdminOrderDto, type AdminOrdersQueryDto, type AdminPaymentEventDto, type CreateOrderDto, type IneligibleReason, type MyOrdersQueryDto,
   type MyServicesDto, type OrderCountsDto, type OrderDto, type PaymentEventsQueryDto, type ServiceEligibilityDto, toAdminOrderDetailDto, toAdminOrderDto, toAdminPaymentEventDto, toOrderDto,
@@ -49,6 +50,7 @@ export class OrdersService {
     private readonly services: ServicesService,
     private readonly payments: PaymentProvider,
     private readonly config: ConfigService<EnvironmentVariables, true>,
+    private readonly emails: OrdersEmail,
   ) {}
 
   // ───────── Catálogo ─────────
@@ -161,8 +163,10 @@ export class OrdersService {
         await tx.order.update({ where: { id: order.id }, data: { issue: 'amount_mismatch' } });
       } else if (result === PaymentEventResult.applied) {
         await tx.order.update({ where: { id: order.id }, data: await this.nextState(tx, order, notice, now) });
+        if (notice.type === 'paid' || notice.type === 'refunded') await this.emails.enqueue(tx, order, `order_${notice.type}`);
       }
     });
+    this.emails.dispatch();
   }
 
   private async nextState(tx: Prisma.TransactionClient, order: Order, notice: PaymentNotice, now: Date): Promise<Prisma.OrderUpdateInput> {

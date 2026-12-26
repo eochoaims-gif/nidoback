@@ -6,6 +6,7 @@ import { Mailer, type MailMessage } from './mailer';
  * En producción NO escribe el contenido (contendría enlaces con tokens); solo avisa de que no se envió.
  */
 export class LogMailer extends Mailer {
+  readonly id = 'log';
   private readonly logger = new Logger('Mail');
 
   constructor(private readonly production: boolean) {
@@ -13,6 +14,11 @@ export class LogMailer extends Mailer {
     if (production) {
       this.logger.warn('MAIL_DRIVER=log en producción: los correos NO se envían. Configure un proveedor real.');
     }
+  }
+
+  /** En producción no envía nada: tampoco se encola. */
+  get enabled(): boolean {
+    return !this.production;
   }
 
   send(message: MailMessage): Promise<void> {
