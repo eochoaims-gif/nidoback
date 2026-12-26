@@ -197,6 +197,31 @@ describe('Seguridad de las rutas (e2e)', () => {
       expect(cors.headers['access-control-allow-origin']).toBeUndefined();
     });
 
+    it.each(['/properties', '/properties/map-points', '/properties/facets', '/plans', '/services', '/health'])(
+      'GET %s es pública y ninguna caché intermedia la reutiliza sin consultar', async (path) => {
+        const res = await expectStatus(client(t).get(path), 200);
+        expect(res.headers['cache-control']).toBe('no-cache');
+      });
+
+    it('una respuesta pública sin cambios se revalida con 304 y sin cuerpo', async () => {
+      const first = await expectStatus(client(t).get('/plans'), 200);
+      const again = await client(t).get('/plans').set('If-None-Match', first.headers.etag);
+      expect(again.status).toBe(304);
+      expect(again.text).toBeFalsy();
+      expect(again.headers['cache-control']).toBe('no-cache');
+    });
+
+    it('un anuncio que no existe tampoco se guarda: podría publicarse después', async () => {
+      const res = await expectStatus(client(t).get('/properties/no-existe'), 404);
+      expect(res.headers['cache-control']).toBe('no-cache');
+    });
+
+    it('enviar un token a una ruta pública no cambia cómo se guarda', async () => {
+      const user = await register(t);
+      const res = await expectStatus(client(t).get('/plans').set(bearer(user.accessToken)), 200);
+      expect(res.headers['cache-control']).toBe('no-cache');
+    });
+
     it('los errores internos no filtran detalles', async () => {
       const res = await client(t).get('/properties/%E0%A4%A');
       expect(res.status).toBeLessThan(500);

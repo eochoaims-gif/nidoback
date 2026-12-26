@@ -25,7 +25,7 @@ import { StorageModule } from './modules/storage/storage.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SecurityModule } from './common/security/security.module';
-import { NoStoreInterceptor } from './common/interceptors/no-store.interceptor';
+import { CacheControlInterceptor } from './common/interceptors/cache-control.interceptor';
 import { MailModule } from './modules/mail/mail.module';
 import { OutboxModule } from './modules/outbox/outbox.module';
 
@@ -61,7 +61,7 @@ import { OutboxModule } from './modules/outbox/outbox.module';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
-    { provide: APP_INTERCEPTOR, useClass: NoStoreInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: CacheControlInterceptor },
   ],
 })
 export class AppModule {}
