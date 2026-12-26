@@ -1536,7 +1536,7 @@
             "bearer": []
           }
         ],
-        "summary": "Cambia el estado según la máquina de estados (draft → in_review, pausar, vendida…).",
+        "summary": "Cambia el estado según la máquina de estados (draft → in_review, pausar, vendida…). Enviar a revisión: 403 con reason verification_required o email_verification_required.",
         "tags": [
           "advertiser-properties"
         ]

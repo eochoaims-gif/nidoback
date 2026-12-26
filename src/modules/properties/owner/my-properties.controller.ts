@@ -91,7 +91,7 @@ export class MyPropertiesController {
 
   @Post(':id/status')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Cambia el estado según la máquina de estados (draft → in_review, pausar, vendida…).' })
+  @ApiOperation({ summary: 'Cambia el estado según la máquina de estados (draft → in_review, pausar, vendida…). Enviar a revisión: 403 con reason verification_required o email_verification_required.' })
   changeStatus(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParsePropertyIdPipe) id: string,

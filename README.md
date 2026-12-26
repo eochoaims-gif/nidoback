@@ -386,7 +386,7 @@ Contrato para el frontend: [docs/contrato-correo.md](docs/contrato-correo.md).
 - **Proveedor nuevo:** una clase que extiende `Mailer` (`id`, `enabled`, `send`), un caso en `mail.module.ts`, su valor en `MAIL_DRIVER` y su clave. Debe usar `idempotencyKey` si el proveedor lo admite y lanzar `PermanentMailError` cuando repetir no sirva.
 - **Cola (`EmailJob`):** se encola en la misma transacción que el cambio que lo origina. Reintenta tras 1 min, 5 min, 30 min, 2 h y 6 h; lo que no sale en 48 h ya no se envía. No guarda la dirección ni el texto: se redacta al enviar. La entrega es «al menos una vez»: si el proceso cae justo después de enviar, un correo puede repetirse.
 - **Correos de contraseña:** no pasan por la cola, para no guardar el enlace; se reintentan en memoria.
-- **Verificación:** enlace firmado de 24 h atado a la cuenta y a la dirección. También la da restablecer la contraseña con el enlace recibido por correo, pero no el que entrega un administrador. Hoy no limita nada.
+- **Verificación:** enlace firmado de 24 h atado a la cuenta y a la dirección. También la da restablecer la contraseña con el enlace recibido por correo, pero no el que entrega un administrador. Sin confirmar no se pueden enviar anuncios a revisión (403, `email_verification_required`); solo se exige con el envío encendido.
 - **Avisos:** solo a direcciones confirmadas y según las preferencias. Las cuentas anteriores, también las de administración, no los reciben hasta confirmar la suya.
 
 ## Denuncias de anuncios
@@ -502,7 +502,7 @@ Cada archivo usa su propia instancia de la API, un buzón en memoria (`MemoryMai
 2. **Búsqueda geoespacial con PostGIS**: el filtro por polígono hoy prefiltra por caja en SQL y comprueba el polígono en memoria (hasta 5000 candidatos).
 3. **Almacenamiento**: Cloudinary ya disponible (`STORAGE_DRIVER=cloudinary`). Queda: subida directa desde el navegador con firma (hoy las subidas grandes, como el vídeo, pasan por la memoria de la API) y, si se requiere, documentos privados en un almacenamiento en Suiza/UE.
 4. **Pagos y suscripciones reales** (pedidos, pagos y suscripciones del panel admin siguen sin backend).
-5. Proveedor de correo real para producción (una clase y su clave; ver «Correo») y decidir qué no puede hacer una cuenta con el correo sin confirmar.
+5. Proveedor de correo real para producción (una clase y su clave; ver «Correo»).
 6. Contactos/consultas (`inquiry_received`) y reseñas propias de Nido.
 7. Ejecutar `pnpm test:e2e` en CI con un PostgreSQL de servicio desechable (`E2E_ALLOW_REMOTE_DB=true` si no es `localhost`).
 # nidoback

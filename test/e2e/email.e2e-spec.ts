@@ -5,7 +5,7 @@ import { FAKE_SIGNATURE_HEADER, type FakePaymentProvider } from '../../src/modul
 import { PaymentProvider } from '../../src/modules/payments/payment-provider';
 import { OutboxRelay } from '../../src/modules/outbox/outbox.relay';
 import { bearer, client, errorCode, errorReason, register, type Session, strongPassword } from './support/api';
-import { adminSession, expectStatus, listingInReview, publishedListing, verifiedAdvertiser } from './support/flows';
+import { adminSession, expectStatus, listingInReview, verifiedAdvertiser } from './support/flows';
 import { createAdmin, createTestApp, resetDatabase, type TestApp } from './support/test-app';
 
 const MINUTE_MS = 60_000;
@@ -229,7 +229,11 @@ describe('Correo: cola, verificación y avisos (e2e)', () => {
 
     /** Aprueba un anuncio y espera a que exista el aviso en la bandeja. */
     const approve = async (title: string) => {
-      const { id } = await publishedListing(t, owner, admin, { title });
+      // Enviado antes de encender los correos: así también cubre a quien no ha confirmado el suyo.
+      t.mailer.enabled = false;
+      const id = await listingInReview(t, owner, { title });
+      t.mailer.enabled = true;
+      await expectStatus(client(t).post(`/admin/properties/${id}/review`).set(bearer(admin.accessToken)).send({ decision: 'approve' }), [200, 201]);
       const deadline = Date.now() + 8_000;
       while (!(await t.prisma.notification.count({ where: { userId: owner.userId, propertyId: id, type: 'property_accepted' } }))) {
         if (Date.now() > deadline) throw new Error('No llegó el aviso.');
@@ -278,8 +282,52 @@ describe('Correo: cola, verificación y avisos (e2e)', () => {
       expect(await jobNow(job.id)).toMatchObject({ status: 'skipped' });
     });
 
+    describe('confirmar el correo para enviar a revisión', () => {
+      const status = (id: string, value: string) => client(t).post(`/advertiser/properties/${id}/status`).set(bearer(owner.accessToken)).send({ status: value });
+      /** Borrador completo, listo para enviar. */
+      const readyDraft = async () => {
+        t.mailer.enabled = false;
+        const id = await listingInReview(t, owner, { title: 'Casa lista para enviar' });
+        await expectStatus(status(id, 'draft'), 200);
+        t.mailer.enabled = true;
+        return id;
+      };
+
+      it('sin confirmar no se envía, el anuncio sigue en borrador y se puede editar; al confirmar, sí', async () => {
+        const id = await readyDraft();
+        const res = await status(id, 'in_review');
+        expect(res.status).toBe(403);
+        expect(errorReason(res)).toBe('email_verification_required');
+        expect((await t.prisma.property.findUniqueOrThrow({ where: { id } })).status).toBe('draft');
+        await expectStatus(client(t).patch(`/advertiser/properties/${id}`).set(bearer(owner.accessToken)).send({ title: 'Casa editada sin confirmar' }), 200);
+
+        await setVerified(owner);
+        await expectStatus(status(id, 'in_review'), 200);
+      });
+
+      it('no se exige con el envío apagado', async () => {
+        const id = await readyDraft();
+        t.mailer.enabled = false;
+        await expectStatus(status(id, 'in_review'), 200);
+      });
+
+      it('lo que ya estaba en revisión o publicado no se bloquea: se aprueba, se pausa y se reactiva', async () => {
+        const id = await approve('Casa anterior a la regla');
+        await expectStatus(status(id, 'paused'), 200);
+        await expectStatus(status(id, 'published'), 200);
+      });
+
+      it('la verificación de anunciante se comprueba antes', async () => {
+        const id = await readyDraft();
+        await t.prisma.advertiserProfile.update({ where: { userId: owner.userId }, data: { verificationStatus: 'in_review' } });
+        expect(errorReason(await status(id, 'in_review'))).toBe('verification_required');
+        await t.prisma.advertiserProfile.update({ where: { userId: owner.userId }, data: { verificationStatus: 'approved' } });
+      });
+    });
+
     it('avisa a administración de un anuncio por revisar en su propia página', async () => {
       await t.prisma.user.update({ where: { id: admin.userId }, data: { emailVerifiedAt: new Date() } });
+      await setVerified(owner);
       await listingInReview(t, owner, { title: 'Casa por revisar' });
       const [mail] = await t.mailer.waitFor(admin.email, 1, 8_000);
       expect(mail.text).toContain('/es/admin/propiedades');

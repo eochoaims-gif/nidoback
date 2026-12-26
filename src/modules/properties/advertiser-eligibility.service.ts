@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { OrderStatus, ServiceKind, VerificationStatus, type Plan } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { MailQueue } from '../mail/mail-queue.service';
 import { QUOTA_STATUSES } from './domain/property-status.machine';
 
 export interface ListingQuota {
@@ -14,7 +15,10 @@ export interface ListingQuota {
 /** Reglas de negocio para poder publicar: verificación aprobada, plan elegido y cupo disponible. */
 @Injectable()
 export class AdvertiserEligibilityService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailQueue,
+  ) {}
 
   async quota(userId: string): Promise<ListingQuota> {
     const now = new Date();
@@ -40,6 +44,15 @@ export class AdvertiserEligibilityService {
     }
   }
 
+  /** Solo se exige con el envío de correos encendido: apagado, nadie podría confirmar su dirección. */
+  private async assertEmailVerified(userId: string): Promise<void> {
+    if (!this.mail.enabled) return;
+    const { emailVerifiedAt } = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { emailVerifiedAt: true } });
+    if (!emailVerifiedAt) {
+      throw new ForbiddenException({ code: 'EMAIL_VERIFICATION_REQUIRED', message: 'Confirme su correo antes de enviar el anuncio a revisión.' });
+    }
+  }
+
   /** Lanza un error con código estable si el anunciante no puede enviar otro anuncio a revisión. */
   async assertCanSubmit(userId: string): Promise<void> {
     const profile = await this.prisma.advertiserProfile.findUnique({
@@ -52,6 +65,7 @@ export class AdvertiserEligibilityService {
     if (!profile.plan?.active) {
       throw new UnprocessableEntityException({ code: 'PLAN_REQUIRED', message: 'Seleccione un plan activo para publicar.' });
     }
+    await this.assertEmailVerified(userId);
     const { remaining } = await this.quota(userId);
     if (remaining <= 0) {
       throw new UnprocessableEntityException({ code: 'PLAN_LIMIT_REACHED', message: 'Ha alcanzado el máximo de anuncios activos de su plan.' });

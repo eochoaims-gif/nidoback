@@ -16,7 +16,17 @@ Los avisos (`properties` y `verification`) solo se envían a direcciones confirm
 
 ## `UserDto.emailVerified: boolean`
 
-Nuevo en todas las respuestas que llevan el usuario (registro, inicio de sesión, refresco, `/users/me`). **Hoy no limita nada**: qué no puede hacer una cuenta sin confirmar está pendiente de decisión.
+Nuevo en todas las respuestas que llevan el usuario (registro, inicio de sesión, refresco, `/users/me`). Sin confirmar solo hay un límite: no se pueden enviar anuncios a revisión (ver abajo).
+
+## Enviar un anuncio a revisión: `POST /advertiser/properties/:id/status`
+
+Con `sendingEnabled: true` y el correo sin confirmar, `{ "status": "in_review" }` responde **403** `forbidden` con `details.reason: "email_verification_required"`. Qué hacer: explicar que falta confirmar el correo y ofrecer el reenvío. El borrador no se pierde.
+
+- Con `sendingEnabled: false` no se exige.
+- También se exige al volver a enviar un anuncio devuelto, vencido o suspendido.
+- No afecta a crear y editar borradores, guardar favoritos, ni a lo que ya está en revisión o publicado (pausar, reactivar, marcar como vendido).
+- Para avisar antes de pulsar: `sendingEnabled && !verified`.
+- Orden de los errores: `property_incomplete`, `verification_required`, `plan_required`, `email_verification_required`, `plan_limit_reached`.
 
 ## `GET /users/me/email` (con sesión) → 200
 
