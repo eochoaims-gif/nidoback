@@ -27,6 +27,7 @@ describe('Servicios, pedidos y pagos (e2e)', () => {
   beforeEach(async () => {
     t.throttler.reset();
     await t.prisma.order.deleteMany();
+    await t.prisma.paymentEvent.deleteMany();
     await t.prisma.service.deleteMany();
     // Los destacados de una prueba no deben contar en la siguiente.
     await t.prisma.property.updateMany({ data: { featured: false, featuredUntil: null } });
@@ -335,7 +336,9 @@ describe('Servicios, pedidos y pagos (e2e)', () => {
       // El mismo cobro anunciado con otro identificador.
       await pay(id, 49);
       expect(days((await property(propertyId)).featuredUntil)).toBe(15);
-      expect((await expectStatus(adminApi('get', `/orders/${id}`), 200)).body.events).toHaveLength(2);
+      expect((await expectStatus(adminApi('get', `/orders/${id}`), 200)).body.events).toMatchObject([
+        { type: 'paid', result: 'applied', repeats: 3, amountCHF: 49 }, { type: 'paid', result: 'ignored', repeats: 0 },
+      ]);
     });
 
     it('no activa nada si el importe o la moneda no coinciden, y avisa a administración', async () => {
@@ -370,9 +373,47 @@ describe('Servicios, pedidos y pagos (e2e)', () => {
       expect((await order(owner, id)).status).toBe('refunded');
     });
 
-    it('un aviso de un pedido desconocido se acepta sin efecto', async () => {
-      await expectStatus(send(notice(randomUUID(), 'paid', 29)), 204);
-      expect(await t.prisma.paymentEvent.count()).toBe(0);
+    it('un aviso de un pedido desconocido se acepta sin efecto y queda anotado', async () => {
+      const unknown = notice(randomUUID(), 'paid', 29);
+      await expectStatus(send(unknown), 204);
+      await expectStatus(send(unknown), 204);
+      // Un identificador que no es un UUID, y larguísimo.
+      await expectStatus(send(notice('x'.repeat(500), 'failed', null)), 204);
+      const { items } = (await expectStatus(adminApi('get', '/payments/events?result=unmatched'), 200)).body;
+      expect(items).toMatchObject([
+        { type: 'failed', amountCHF: null, order: null, reportedOrderId: 'x'.repeat(100) },
+        { type: 'paid', result: 'unmatched', provider: 'fake', providerReference: null, order: null, reportedOrderId: unknown.orderId, repeats: 1, amountCHF: 29 },
+      ]);
+      expect(await t.prisma.order.count()).toBe(0);
+    });
+
+    it('administración ve todos los avisos auténticos, con filtros y páginas', async () => {
+      const { id, number } = await buyOk(owner, { serviceId: 'extra-listing', expectedPriceCHF: 29 });
+      await expectStatus(send(notice(id, 'paid', null, { amountRappen: 2950 })), 204);
+      await pay(id, 29);
+      await expectStatus(send(notice(id, 'failed', null)), 204);
+      expect((await send(notice(id, 'refunded', 29), 'falsa')).status).toBe(400);
+      const events = async (query: string) => (await expectStatus(adminApi('get', `/payments/events?${query}`), 200)).body;
+
+      const all = await events('');
+      expect(all).toMatchObject({
+        total: 3, page: 1,
+        items: [
+          { type: 'failed', result: 'ignored' },
+          { type: 'paid', result: 'applied', amountCHF: 29, order: { id, number }, providerReference: `fake_${id}`, reportedOrderId: null },
+          { type: 'paid', result: 'mismatch', amountCHF: 29.5 },
+        ],
+      });
+      expect(await events('pageSize=2&page=2')).toMatchObject({ total: 3, totalPages: 2, items: [{ result: 'mismatch' }] });
+      expect((await events('type=paid&result=applied,ignored')).total).toBe(1);
+      expect((await events(`orderId=${id}`)).total).toBe(3);
+      expect((await events(`orderId=${randomUUID()}`)).total).toBe(0);
+      expect((await events('from=2020-01-01&to=2020-12-31')).total).toBe(0);
+      for (const bad of ['type=otro', 'result=error', 'orderId=x', 'to=ayer', 'page=0']) {
+        expect([bad, (await adminApi('get', `/payments/events?${bad}`)).status]).toEqual([bad, 400]);
+      }
+      expect((await client(t).get('/admin/payments/events')).status).toBe(401);
+      expect((await client(t).get('/admin/payments/events').set(bearer(owner.accessToken))).status).toBe(403);
     });
 
     it('si el anuncio ya no se puede destacar, conserva el cobro y administración lo reintenta', async () => {

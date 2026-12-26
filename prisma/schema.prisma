@@ -733,20 +733,39 @@ model Order {
   @@index([status, expiresAt])
 }
 
-/// Avisos del proveedor de pagos ya procesados: el mismo aviso no se aplica dos veces.
-model PaymentEvent {
-  id           String   @id @default(uuid())
-  provider     String
-  /// Id del aviso en el proveedor.
-  eventId      String
-  orderId      String
-  type         String
-  /// Céntimos cobrados o devueltos.
-  amountRappen Int?
-  receivedAt   DateTime @default(now())
+enum PaymentEventResult {
+  /// Cambió el pedido.
+  applied
+  /// Auténtico, pero sin efecto en el estado actual (p. ej. un segundo cobro anunciado del mismo pedido).
+  ignored
+  /// El importe o la moneda no coinciden: no se activó nada.
+  mismatch
+  /// No corresponde a ningún pedido.
+  unmatched
+}
 
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+/// Avisos auténticos del proveedor de pagos. El mismo aviso no se aplica dos veces: solo suma en `repeats`.
+model PaymentEvent {
+  id              String             @id @default(uuid())
+  provider        String
+  /// Id del aviso en el proveedor.
+  eventId         String
+  /// null = no corresponde a ningún pedido.
+  orderId         String?
+  /// Pedido que indicaba un aviso sin pedido, para investigarlo.
+  reportedOrderId String?
+  type            String
+  result          PaymentEventResult
+  /// Céntimos cobrados o devueltos.
+  amountRappen    Int?
+  /// Veces que el proveedor lo volvió a enviar.
+  repeats         Int                @default(0)
+  receivedAt      DateTime           @default(now())
+
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@unique([provider, eventId])
   @@index([orderId, receivedAt])
+  @@index([receivedAt])
+  @@index([result, receivedAt])
 }

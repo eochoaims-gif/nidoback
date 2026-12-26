@@ -14,7 +14,10 @@ import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { Role } from '../../generated/prisma/client';
 import { FakePaymentProvider } from '../payments/fake-payment.provider';
 import { InvalidPaymentSignatureError, type PaymentNotice, PaymentProvider } from '../payments/payment-provider';
-import { type AdminOrderDetailDto, type AdminOrderDto, AdminOrdersQueryDto, CreateOrderDto, MyOrdersQueryDto, type OrderCountsDto, type OrderDto } from './orders.dto';
+import {
+  type AdminOrderDetailDto, type AdminOrderDto, AdminOrdersQueryDto, type AdminPaymentEventDto, CreateOrderDto, MyOrdersQueryDto, type OrderCountsDto,
+  type OrderDto, PaymentEventsQueryDto,
+} from './orders.dto';
 import { OrdersService } from './orders.service';
 
 @ApiTags('orders')
@@ -83,6 +86,20 @@ export class AdminOrdersController {
   @ApiOperation({ summary: 'Reintenta aplicar un pedido cobrado con `issue`. 409 order_not_activatable.' })
   activate(@Param('id', ParseUUIDPipe) id: string): Promise<AdminOrderDetailDto> {
     return this.orders.retryActivation(id);
+  }
+}
+
+@ApiTags('admin')
+@ApiBearerAuth()
+@Roles(Role.ADMIN)
+@Controller('admin/payments')
+export class AdminPaymentsController {
+  constructor(private readonly orders: OrdersService) {}
+
+  @Get('events')
+  @ApiOperation({ summary: 'Avisos auténticos del proveedor de pagos, los más recientes primero. Los de firma incorrecta no se guardan.' })
+  events(@Query() query: PaymentEventsQueryDto): Promise<Paginated<AdminPaymentEventDto>> {
+    return this.orders.paymentEvents(query);
   }
 }
 

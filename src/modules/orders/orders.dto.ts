@@ -3,7 +3,8 @@ import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, I
 import { AdminPageQueryDto, PageQueryDto } from '../../common/dto/pagination.dto';
 import { LEGACY_PROPERTY_ID } from '../../common/pipes/parse-property-id.pipe';
 import { CsvToArray, StrictQueryBoolean, Trim } from '../../common/utils/transformers';
-import { type Order, OrderStatus, type PaymentEvent, ServiceKind } from '../../generated/prisma/client';
+import { type Order, OrderStatus, type PaymentEvent, PaymentEventResult, ServiceKind } from '../../generated/prisma/client';
+import type { PaymentEventType } from '../payments/payment-provider';
 import { API_LOCALES, type ApiLocale } from '../users/user.mapper';
 import type { AdminServiceDto, ServiceContentDto, ServiceDto } from './services.dto';
 
@@ -75,6 +76,22 @@ export class AdminOrdersQueryDto extends AdminPageQueryDto {
   @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'desc' }) @IsOptional() @IsIn(['asc', 'desc']) sortOrder: 'asc' | 'desc' = 'desc';
 }
 
+const PAYMENT_EVENT_TYPES: PaymentEventType[] = ['paid', 'failed', 'cancelled', 'refunded'];
+
+export class PaymentEventsQueryDto extends AdminPageQueryDto {
+  @ApiPropertyOptional({ type: String, description: `CSV de: ${PAYMENT_EVENT_TYPES.join(', ')}.` })
+  @IsOptional() @CsvToArray() @IsArray() @IsIn(PAYMENT_EVENT_TYPES, { each: true })
+  type?: PaymentEventType[];
+
+  @ApiPropertyOptional({ type: String, description: `CSV de: ${Object.values(PaymentEventResult).join(', ')}.` })
+  @IsOptional() @CsvToArray() @IsArray() @IsIn(Object.values(PaymentEventResult), { each: true })
+  result?: PaymentEventResult[];
+
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() orderId?: string;
+  @ApiPropertyOptional({ description: 'Recibido desde. Un día sin hora se interpreta en hora suiza.' }) @IsOptional() @IsISO8601({ strict: true }) from?: string;
+  @ApiPropertyOptional({ description: 'Recibido hasta, inclusive.' }) @IsOptional() @IsISO8601({ strict: true }) to?: string;
+}
+
 export interface ServiceEligibilityDto {
   eligible: boolean;
   reason: IneligibleReason | null;
@@ -125,7 +142,24 @@ export interface AdminOrderDto extends OrderDto {
 }
 
 export interface AdminOrderDetailDto extends AdminOrderDto {
-  events: { id: string; type: string; amountCHF: number | null; receivedAt: string }[];
+  events: PaymentEventDto[];
+}
+
+export interface PaymentEventDto {
+  id: string;
+  type: PaymentEventType;
+  result: PaymentEventResult;
+  amountCHF: number | null;
+  /** Veces que el proveedor volvió a enviar este mismo aviso. */
+  repeats: number;
+  receivedAt: string;
+}
+
+export interface AdminPaymentEventDto extends PaymentEventDto {
+  provider: string;
+  providerReference: string | null;
+  order: { id: string; number: number } | null;
+  reportedOrderId: string | null;
 }
 
 export type OrderWithBuyer = Order & { user: { id: string; name: string; email: string } | null };
@@ -165,11 +199,29 @@ export function toAdminOrderDto(order: OrderWithBuyer): AdminOrderDto {
 export function toAdminOrderDetailDto(order: OrderWithBuyer & { events: PaymentEvent[] }): AdminOrderDetailDto {
   return {
     ...toAdminOrderDto(order),
-    events: order.events.map((event) => ({
-      id: event.id,
-      type: event.type,
-      amountCHF: event.amountRappen === null ? null : event.amountRappen / 100,
-      receivedAt: event.receivedAt.toISOString(),
-    })),
+    events: order.events.map(toPaymentEventDto),
+  };
+}
+
+function toPaymentEventDto(event: PaymentEvent): PaymentEventDto {
+  return {
+    id: event.id,
+    type: event.type as PaymentEventType,
+    result: event.result,
+    amountCHF: event.amountRappen === null ? null : event.amountRappen / 100,
+    repeats: event.repeats,
+    receivedAt: event.receivedAt.toISOString(),
+  };
+}
+
+export function toAdminPaymentEventDto(
+  event: PaymentEvent & { order: Pick<Order, 'id' | 'number' | 'providerReference'> | null },
+): AdminPaymentEventDto {
+  return {
+    ...toPaymentEventDto(event),
+    provider: event.provider,
+    providerReference: event.order?.providerReference ?? null,
+    order: event.order && { id: event.order.id, number: event.order.number },
+    reportedOrderId: event.reportedOrderId,
   };
 }

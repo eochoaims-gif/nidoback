@@ -6,14 +6,14 @@ import { paginate, type Paginated } from '../../common/dto/pagination.dto';
 import { reportError } from '../../common/monitoring/error-reporting';
 import { rangeEnd, rangeStart } from '../../common/utils/date-range';
 import type { EnvironmentVariables } from '../../config/env.validation';
-import { type Order, OrderStatus, Prisma } from '../../generated/prisma/client';
+import { type Order, OrderStatus, PaymentEventResult, Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { type PaymentNotice, PaymentProvider } from '../payments/payment-provider';
 import { type ApiLocale, toApiLocale } from '../users/user.mapper';
 import { activateOrder } from './order-activation';
 import {
-  type AdminOrderDetailDto, type AdminOrderDto, type AdminOrdersQueryDto, type CreateOrderDto, type IneligibleReason, type MyOrdersQueryDto,
-  type MyServicesDto, type OrderCountsDto, type OrderDto, type ServiceEligibilityDto, toAdminOrderDetailDto, toAdminOrderDto, toOrderDto,
+  type AdminOrderDetailDto, type AdminOrderDto, type AdminOrdersQueryDto, type AdminPaymentEventDto, type CreateOrderDto, type IneligibleReason, type MyOrdersQueryDto,
+  type MyServicesDto, type OrderCountsDto, type OrderDto, type PaymentEventsQueryDto, type ServiceEligibilityDto, toAdminOrderDetailDto, toAdminOrderDto, toAdminPaymentEventDto, toOrderDto,
 } from './orders.dto';
 import { type BuyerProfile, ineligibleReason, type TargetProperty } from './service-eligibility';
 import { requiresProperty, type SellableService, type ServiceContentDto, type ServiceDto, toServiceDto } from './services.dto';
@@ -138,35 +138,58 @@ export class OrdersService {
     await this.prisma.$transaction(async (tx) => {
       // Bloqueo: los avisos de un mismo pedido se procesan de uno en uno.
       await tx.$queryRaw`SELECT 1 FROM "Order" WHERE "id" = ${notice.orderId} FOR UPDATE`;
-      const order = await tx.order.findUnique({ where: { id: notice.orderId } });
-      if (!order || order.provider !== this.payments.id) {
-        this.logger.warn(`Aviso de pago "${notice.type}" sin pedido.`);
-        return;
-      }
+      const found = await tx.order.findUnique({ where: { id: notice.orderId } });
+      const order = found?.provider === this.payments.id ? found : null;
+      const result = order ? classify(order, notice) : PaymentEventResult.unmatched;
       const { count } = await tx.paymentEvent.createMany({
-        data: [{ provider: order.provider, eventId: notice.eventId, orderId: order.id, type: notice.type, amountRappen: notice.amountRappen }],
+        data: [{
+          provider: this.payments.id, eventId: notice.eventId, type: notice.type, result, amountRappen: notice.amountRappen, receivedAt: now,
+          ...(order ? { orderId: order.id } : { reportedOrderId: notice.orderId.slice(0, 100) }),
+        }],
         skipDuplicates: true,
       });
-      if (!count) return;
-      const data = await this.nextState(tx, order, notice, now);
-      if (data) await tx.order.update({ where: { id: order.id }, data });
+      if (!count) {
+        await tx.paymentEvent.update({
+          where: { provider_eventId: { provider: this.payments.id, eventId: notice.eventId } }, data: { repeats: { increment: 1 } },
+        });
+        return;
+      }
+      if (!order) {
+        this.logger.warn(`Aviso de pago "${notice.type}" sin pedido.`);
+      } else if (result === PaymentEventResult.mismatch) {
+        this.logger.error(`Pedido ${order.number}: el importe cobrado no coincide.`);
+        await tx.order.update({ where: { id: order.id }, data: { issue: 'amount_mismatch' } });
+      } else if (result === PaymentEventResult.applied) {
+        await tx.order.update({ where: { id: order.id }, data: await this.nextState(tx, order, notice, now) });
+      }
     });
   }
 
-  private async nextState(tx: Prisma.TransactionClient, order: Order, notice: PaymentNotice, now: Date): Promise<Prisma.OrderUpdateInput | null> {
-    if (notice.type === 'refunded') {
-      return order.status === OrderStatus.paid ? { status: OrderStatus.refunded, refundedAt: now, issue: null } : null;
-    }
-    if (notice.type !== 'paid') {
-      return order.status === OrderStatus.pending ? { status: notice.type, openKey: null } : null;
-    }
-    // Un cobro que llega tarde, con el pedido ya cancelado, también es dinero recibido: se aplica.
-    if (order.status === OrderStatus.paid || order.status === OrderStatus.refunded) return null;
-    if (notice.currency.toUpperCase() !== 'CHF' || notice.amountRappen !== order.amountCHF * 100) {
-      this.logger.error(`Pedido ${order.number}: el importe cobrado no coincide.`);
-      return { issue: 'amount_mismatch' };
-    }
+  private async nextState(tx: Prisma.TransactionClient, order: Order, notice: PaymentNotice, now: Date): Promise<Prisma.OrderUpdateInput> {
+    if (notice.type === 'refunded') return { status: OrderStatus.refunded, refundedAt: now, issue: null };
+    if (notice.type !== 'paid') return { status: notice.type, openKey: null };
     return { status: OrderStatus.paid, paidAt: now, openKey: null, ...(await activateOrder(tx, order, now)) };
+  }
+
+  /** Todos los avisos auténticos, también los que no cambiaron nada. Los de firma incorrecta no se guardan. */
+  async paymentEvents(query: PaymentEventsQueryDto): Promise<Paginated<AdminPaymentEventDto>> {
+    const where: Prisma.PaymentEventWhereInput = {
+      ...(query.type?.length ? { type: { in: query.type } } : {}),
+      ...(query.result?.length ? { result: { in: query.result } } : {}),
+      ...(query.orderId ? { orderId: query.orderId } : {}),
+      AND: [...(query.from ? [{ receivedAt: { gte: rangeStart(query.from) } }] : []), ...(query.to ? [{ receivedAt: rangeEnd(query.to) }] : [])],
+    };
+    const [events, total] = await this.prisma.$transaction([
+      this.prisma.paymentEvent.findMany({
+        where,
+        include: { order: { select: { id: true, number: true, providerReference: true } } },
+        orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.paymentEvent.count({ where }),
+    ]);
+    return paginate(events.map(toAdminPaymentEventDto), total, query.page, query.pageSize);
   }
 
   // ───────── Administración ─────────
@@ -311,3 +334,13 @@ export class OrdersService {
 }
 
 const notFound = () => new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Pedido no encontrado.' });
+
+/** Qué hacer con un aviso según el estado del pedido. */
+function classify(order: Order, notice: PaymentNotice): PaymentEventResult {
+  if (notice.type === 'refunded') return order.status === OrderStatus.paid ? PaymentEventResult.applied : PaymentEventResult.ignored;
+  if (notice.type !== 'paid') return order.status === OrderStatus.pending ? PaymentEventResult.applied : PaymentEventResult.ignored;
+  // Un cobro que llega tarde, con el pedido ya cancelado, también es dinero recibido: se aplica.
+  if (order.status === OrderStatus.paid || order.status === OrderStatus.refunded) return PaymentEventResult.ignored;
+  const matches = notice.currency.toUpperCase() === 'CHF' && notice.amountRappen === order.amountCHF * 100;
+  return matches ? PaymentEventResult.applied : PaymentEventResult.mismatch;
+}

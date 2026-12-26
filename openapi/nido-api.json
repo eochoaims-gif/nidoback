@@ -3194,6 +3194,120 @@
         ]
       }
     },
+    "/api/v1/admin/payments/events": {
+      "get": {
+        "operationId": "AdminPaymentsController_events",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 12,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "description": "CSV de: paid, failed, cancelled, refunded.",
+            "schema": {
+              "type": "string",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "paid",
+                  "failed",
+                  "cancelled",
+                  "refunded"
+                ]
+              }
+            }
+          },
+          {
+            "name": "result",
+            "required": false,
+            "in": "query",
+            "description": "CSV de: applied, ignored, mismatch, unmatched.",
+            "schema": {
+              "type": "string",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "applied",
+                  "ignored",
+                  "mismatch",
+                  "unmatched"
+                ]
+              }
+            }
+          },
+          {
+            "name": "orderId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Recibido desde. Un día sin hora se interpreta en hora suiza.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Recibido hasta, inclusive.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Avisos auténticos del proveedor de pagos, los más recientes primero. Los de firma incorrecta no se guardan.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/payments/webhook": {
       "post": {
         "operationId": "PaymentsController_webhook",

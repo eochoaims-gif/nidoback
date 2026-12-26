@@ -75,7 +75,23 @@ type AdminOrder = Order & {
 };
 
 type AdminOrderDetail = AdminOrder & {
-  events: { id: string; type: "paid" | "failed" | "cancelled" | "refunded"; amountCHF: number | null; receivedAt: string }[];
+  events: PaymentEvent[]; // del más antiguo al más reciente
+};
+
+type PaymentEvent = {
+  id: string;
+  type: "paid" | "failed" | "cancelled" | "refunded";
+  result: "applied" | "ignored" | "mismatch" | "unmatched";
+  amountCHF: number | null;   // puede tener céntimos
+  repeats: number;            // veces que el proveedor volvió a enviar este mismo aviso
+  receivedAt: string;
+};
+
+type AdminPaymentEvent = PaymentEvent & {
+  provider: string;
+  providerReference: string | null;
+  order: { id: string; number: number } | null; // null = unmatched
+  reportedOrderId: string | null;               // solo en unmatched: el pedido que indicaba el aviso
 };
 ```
 
@@ -136,6 +152,18 @@ a la vez) y 502 `payment_provider_error`.
 | `GET /admin/orders/counts` | `{ byStatus: Record<OrderStatus, number>, needsAttention: number }` |
 | `GET /admin/orders/:id` | `AdminOrderDetail` |
 | `POST /admin/orders/:id/activate` | Reintenta aplicar un pedido cobrado con `issue`. 409 `order_not_activatable`; si sigue sin poder, 200 con `issue` |
+| `GET /admin/payments/events?page&pageSize&type&result&orderId&from&to` | `AdminPaymentEvent`, más recientes primero. `type` y `result` admiten varios separados por comas. `from` y `to` filtran por `receivedAt` |
+
+`result` de un aviso: `applied` (cambió el pedido), `ignored` (auténtico, pero sin efecto: p. ej. otro cobro anunciado de un pedido ya
+pagado), `mismatch` (importe o moneda incorrectos: no se activó nada) y `unmatched` (no corresponde a ningún pedido).
+
+Qué **no** aparece en la lista:
+
+- Los avisos con la firma incorrecta: se rechazan y no se guardan, porque no vienen del proveedor.
+- Los repetidos como filas nuevas: suman en `repeats`.
+- Los fallos internos: no se guarda nada a medias y el proveedor reintenta.
+
+`applied` no garantiza que el servicio se activara: si no se pudo, lo dice `issue` del pedido.
 
 Límites: `priceCHF` 1–100 000, `durationDays` 1–3650 (`listing_renewal`, mínimo 7), `name` 60 y `description` 300.
 Activar sin precio o duración: 422 `service_incomplete` con `details.missing`. Renovación de menos de 7 días: 422 `invalid_duration`. Plan inexistente: 422 `unknown_plan` con `details.planIds`.
