@@ -2540,6 +2540,675 @@
         ]
       }
     },
+    "/api/v1/services": {
+      "get": {
+        "operationId": "ServicesController_catalog",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Servicios activos y si se pueden comprar (`checkoutEnabled`).",
+        "tags": [
+          "services"
+        ]
+      }
+    },
+    "/api/v1/me/services": {
+      "get": {
+        "operationId": "ServicesController_mine",
+        "parameters": [
+          {
+            "name": "propertyIds",
+            "required": false,
+            "in": "query",
+            "description": "CSV de anuncios propios (máximo 50): comprueba también si se puede aplicar a cada uno.",
+            "schema": {
+              "maxItems": 50,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Servicios activos, indicando cuáles puede comprar la cuenta y, con `propertyIds`, cada anuncio.",
+        "tags": [
+          "services"
+        ]
+      }
+    },
+    "/api/v1/admin/services": {
+      "get": {
+        "operationId": "AdminServicesController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Todos los servicios, también los inactivos.",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminServicesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateServiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Crea un servicio (inactivo por defecto). 409 service_id_taken; 422 service_incomplete, invalid_duration, unknown_plan.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/services/{id}": {
+      "patch": {
+        "operationId": "AdminServicesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateServiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cambia un servicio. No afecta a los pedidos ya hechos.",
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminServicesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Borra un servicio sin pedidos. 409 service_in_use { orders }: archívelo con PATCH { active: false }.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/me/orders": {
+      "post": {
+        "description": "Repetirlo con uno pendiente devuelve el mismo. 409 checkout_disabled, price_changed, order_in_progress; 502 payment_provider_error.",
+        "operationId": "MyOrdersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Crea un pedido y devuelve `checkoutUrl`, la página donde se paga.",
+        "tags": [
+          "orders"
+        ]
+      },
+      "get": {
+        "operationId": "MyOrdersController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 12,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "CSV de: pending, paid, failed, cancelled, refunded.",
+            "schema": {
+              "type": "string",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "paid",
+                  "failed",
+                  "cancelled",
+                  "refunded"
+                ]
+              }
+            }
+          },
+          {
+            "name": "propertyId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mis compras, de la más reciente a la más antigua.",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/me/orders/{id}": {
+      "get": {
+        "operationId": "MyOrdersController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/me/orders/{id}/cancel": {
+      "post": {
+        "operationId": "MyOrdersController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancela un pedido sin pagar. 409 order_not_pending.",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/admin/orders": {
+      "get": {
+        "operationId": "AdminOrdersController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 12,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "CSV de: pending, paid, failed, cancelled, refunded.",
+            "schema": {
+              "type": "string",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "paid",
+                  "failed",
+                  "cancelled",
+                  "refunded"
+                ]
+              }
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "description": "CSV de: featured_listing, listing_renewal, extra_listing.",
+            "schema": {
+              "type": "string",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "featured_listing",
+                  "listing_renewal",
+                  "extra_listing"
+                ]
+              }
+            }
+          },
+          {
+            "name": "serviceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "name": "buyerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "propertyId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "needsAttention",
+            "required": false,
+            "in": "query",
+            "description": "Con `issue`: cobros que hay que revisar.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Número de pedido, nombre o correo del comprador, o título del anuncio.",
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Creado desde. Un día sin hora se interpreta en hora suiza.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Creado hasta, inclusive.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "paidAt",
+                "amountCHF",
+                "number"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pedidos de todos los anunciantes.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/counts": {
+      "get": {
+        "operationId": "AdminOrdersController_counts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pedidos por estado y cobros por revisar (pestañas y contador del menú).",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{id}": {
+      "get": {
+        "operationId": "AdminOrdersController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pedido con los avisos recibidos del proveedor.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{id}/activate": {
+      "post": {
+        "operationId": "AdminOrdersController_activate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reintenta aplicar un pedido cobrado con `issue`. 409 order_not_activatable.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/payments/webhook": {
+      "post": {
+        "operationId": "PaymentsController_webhook",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Avisos del proveedor de pagos, firmados. 400 invalid_signature. 404 sin proveedor configurado.",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
     "/api/v1/properties/{slug}/events": {
       "post": {
         "description": "Cuenta una vez por visitante, anuncio y día, sin cookies ni datos personales guardados. No cuenta al dueño, a administradores ni a bots.",
@@ -6310,6 +6979,200 @@
           }
         }
       },
+      "ServiceTextDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ]
+      },
+      "ServiceContentDto": {
+        "type": "object",
+        "properties": {
+          "es": {
+            "$ref": "#/components/schemas/ServiceTextDto"
+          },
+          "en": {
+            "$ref": "#/components/schemas/ServiceTextDto"
+          },
+          "de-CH": {
+            "$ref": "#/components/schemas/ServiceTextDto"
+          },
+          "fr": {
+            "$ref": "#/components/schemas/ServiceTextDto"
+          }
+        },
+        "required": [
+          "es"
+        ]
+      },
+      "CreateServiceDto": {
+        "type": "object",
+        "properties": {
+          "priceCHF": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "durationDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 3650,
+            "description": "Mínimo 7 en `listing_renewal`."
+          },
+          "advertiserKinds": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "representative",
+                "agency"
+              ]
+            },
+            "description": "Vacío = todos."
+          },
+          "planIds": {
+            "uniqueItems": true,
+            "maxItems": 50,
+            "description": "Vacío = todos los planes.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{2,30}$",
+            "example": "featured-30",
+            "description": "Slug, inmutable: a-z, 0-9 y guiones; 3–31 caracteres."
+          },
+          "kind": {
+            "enum": [
+              "featured_listing",
+              "listing_renewal",
+              "extra_listing"
+            ],
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/ServiceContentDto"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "content"
+        ]
+      },
+      "UpdateServiceDto": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/ServiceContentDto"
+          },
+          "priceCHF": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "durationDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 3650,
+            "description": "Mínimo 7 en `listing_renewal`."
+          },
+          "advertiserKinds": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "representative",
+                "agency"
+              ]
+            },
+            "description": "Vacío = todos."
+          },
+          "planIds": {
+            "uniqueItems": true,
+            "maxItems": 50,
+            "description": "Vacío = todos los planes.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        }
+      },
+      "CreateOrderDto": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "maxLength": 40,
+            "example": "featured"
+          },
+          "propertyId": {
+            "type": "string",
+            "description": "Anuncio propio. Obligatorio si el servicio tiene `requiresProperty`."
+          },
+          "expectedPriceCHF": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Precio que vio el usuario. Si ya no es ese: 409 price_changed."
+          },
+          "locale": {
+            "enum": [
+              "es",
+              "en",
+              "de-CH",
+              "fr"
+            ],
+            "type": "string",
+            "description": "Idioma de la página de pago y de la vuelta. Por defecto, el de la cuenta."
+          }
+        },
+        "required": [
+          "serviceId",
+          "expectedPriceCHF"
+        ]
+      },
       "PropertyEventDto": {
         "type": "object",
         "properties": {
@@ -6468,7 +7331,7 @@
           },
           "limit": {
             "type": "number",
-            "description": "maxActiveListings del plan (0 sin plan)."
+            "description": "maxActiveListings del plan más las plazas adicionales compradas (0 sin plan)."
           },
           "used": {
             "type": "number"

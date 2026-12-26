@@ -14,6 +14,9 @@ import { REFRESH_COOKIE } from './modules/auth/refresh-cookie';
 
 export const API_PREFIX = 'api/v1';
 
+/** `rawBody`: la firma de los avisos de pago se comprueba sobre el cuerpo sin procesar. */
+export const NEST_OPTIONS = { rawBody: true } as const;
+
 /**
  * Documento OpenAPI de la API. Lo usan `/api/v1/docs` (desarrollo) y `pnpm openapi`,
  * que lo guarda en `openapi/nido-api.json` para importarlo en Postman, Insomnia o Swagger Editor.
@@ -91,7 +94,7 @@ export async function configureApp(app: NestExpressApplication): Promise<void> {
 async function bootstrap(): Promise<void> {
   // Antes de crear la app; `process.env` ya incluye `.env` (ConfigModule lo carga al importar AppModule).
   if (initErrorReporting()) Logger.log('Monitorización de errores activa (SENTRY_DSN).', 'Bootstrap');
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, NEST_OPTIONS);
   await configureApp(app);
   const port = app.get(ConfigService).get<number>('PORT') ?? 4000;
   await app.listen(port);

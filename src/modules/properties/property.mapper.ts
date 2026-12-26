@@ -141,6 +141,9 @@ export interface AdvertiserPropertyDto {
   editing: PropertyEditing;
   completion: { percentage: number; issues: SubmissionIssue[] };
   hasVirtualTour: boolean;
+  featured: boolean;
+  /** Fin del destacado comprado; null si no caduca o no está destacado. */
+  featuredUntil: string | null;
   publishedAt: string | null;
   expiresAt: string | null;
 }
@@ -193,6 +196,8 @@ export interface OwnerPropertyDto {
   documents: MediaDto[];
   hasVirtualTour: boolean;
   featured: boolean;
+  /** Fin del destacado comprado; null si no caduca o no está destacado. */
+  featuredUntil: string | null;
   badge: string | null;
   moderationNote: string | null;
   publishedAt: string | null;
@@ -328,6 +333,8 @@ export class PropertyMapper {
       editing: PropertyStatusMachine.editing(property.status),
       completion: { percentage: getCompletionPercentage(issues), issues },
       hasVirtualTour: property.virtualTour !== null,
+      featured: property.featured,
+      featuredUntil: property.featuredUntil?.toISOString() ?? null,
       publishedAt: property.publishedAt?.toISOString() ?? null,
       expiresAt: property.expiresAt?.toISOString() ?? null,
     };
@@ -382,6 +389,7 @@ export class PropertyMapper {
       documents: this.mediaOf(property, MediaKind.document),
       hasVirtualTour: property.virtualTour !== null,
       featured: property.featured,
+      featuredUntil: property.featuredUntil?.toISOString() ?? null,
       badge: property.badge,
       moderationNote: property.moderationNote,
       publishedAt: property.publishedAt?.toISOString() ?? null,

@@ -57,7 +57,7 @@ export class UploadDocumentQueryDto {
 export class QuotaDto {
   @ApiProperty({ nullable: true, type: String, example: 'starter' }) planId!: string | null;
   @ApiProperty({ description: 'false si el plan fue desactivado: no se pueden enviar anuncios a revisión.' }) planActive!: boolean;
-  @ApiProperty({ description: 'maxActiveListings del plan (0 sin plan).' }) limit!: number;
+  @ApiProperty({ description: 'maxActiveListings del plan más las plazas adicionales compradas (0 sin plan).' }) limit!: number;
   @ApiProperty() used!: number;
   @ApiProperty() remaining!: number;
 }

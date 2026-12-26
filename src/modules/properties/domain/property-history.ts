@@ -4,11 +4,11 @@ import type { PropertyFieldChange } from './live-edit.policy';
 /** Acciones del historial de un anuncio (contrato de administración de propiedades, sección 4). */
 export type PropertyHistoryAction =
   | 'submitted' | 'withdrawn' | 'approved' | 'rejected' | 'changes_requested'
-  | 'paused' | 'reactivated' | 'expired' | 'featured' | 'unfeatured' | 'owner_status' | 'edited';
+  | 'paused' | 'reactivated' | 'expired' | 'featured' | 'unfeatured' | 'renewed' | 'owner_status' | 'edited';
 
 export interface PropertyHistoryEntry {
   propertyId: string;
-  /** null = sistema (tareas programadas). */
+  /** null = sistema (tareas programadas y servicios comprados). */
   actorId: string | null;
   action: PropertyHistoryAction;
   fromStatus: PropertyStatus;

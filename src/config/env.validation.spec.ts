@@ -52,3 +52,27 @@ describe('almacenamiento en Cloudinary', () => {
     expect(storageIssues({ STORAGE_DRIVER: 'local' } as never)).toEqual([]);
   });
 });
+
+describe('pagos', () => {
+  const production = {
+    ...base,
+    NODE_ENV: 'production',
+    CORS_ORIGINS: 'https://nido.ch',
+    PASSWORD_RESET_URL: 'https://nido.ch/{locale}/restablecer-contrasena',
+    PUBLIC_MEDIA_BASE_URL: 'https://api.nido.ch/media',
+  };
+
+  it('por defecto no hay proveedor, y producción arranca sin definir nada', () => {
+    expect(validateEnv(production).PAYMENT_DRIVER).toBe('none');
+  });
+
+  it('el proveedor simulado solo se admite fuera de producción', () => {
+    expect(validateEnv({ ...base, NODE_ENV: 'development', PAYMENT_DRIVER: 'fake' }).PAYMENT_DRIVER).toBe('fake');
+    expect(() => validateEnv({ ...production, PAYMENT_DRIVER: 'fake', PAYMENT_RETURN_URL: 'https://nido.ch/{locale}/x' })).toThrow(/simula los pagos/);
+  });
+
+  it('rechaza un proveedor desconocido o una página de vuelta no válida', () => {
+    expect(() => validateEnv({ ...base, PAYMENT_DRIVER: 'otro' })).toThrow(/PAYMENT_DRIVER/);
+    expect(() => validateEnv({ ...base, PAYMENT_RETURN_URL: 'javascript:alert(1)' })).toThrow(/PAYMENT_RETURN_URL/);
+  });
+});

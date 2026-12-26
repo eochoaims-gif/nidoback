@@ -131,6 +131,15 @@ export class EnvironmentVariables {
   @IsString()
   @Matches(/^(mailto:\S+@\S+|https:\/\/\S+)$/, { message: 'VAPID_SUBJECT debe ser mailto:correo o una URL https://.' })
   VAPID_SUBJECT: string = 'mailto:no-reply@nido.local';
+
+  /** Proveedor de pagos. `none` = no se puede comprar; `fake` lo simula y se rechaza en producción. */
+  @IsIn(['none', 'fake'])
+  PAYMENT_DRIVER: 'none' | 'fake' = 'none';
+
+  /** Página del frontend a la que se vuelve tras pagar. `{locale}` es el idioma del usuario; se añade `?order=<id>`. */
+  @IsString()
+  @Matches(/^https?:\/\/[^#]+$/, { message: 'PAYMENT_RETURN_URL debe ser una URL http(s) sin fragmento.' })
+  PAYMENT_RETURN_URL: string = 'http://localhost:3000/{locale}/dashboard/compras';
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
@@ -169,6 +178,8 @@ export function productionIssues(env: EnvironmentVariables): string[] {
   if (/change-me|example|secret/i.test(env.JWT_ACCESS_SECRET)) issues.push('JWT_ACCESS_SECRET parece un valor de ejemplo: genere uno aleatorio.');
   if (!env.PASSWORD_RESET_URL.startsWith('https://')) issues.push('PASSWORD_RESET_URL debe usar https://.');
   if (!env.PUBLIC_MEDIA_BASE_URL.startsWith('https://')) issues.push('PUBLIC_MEDIA_BASE_URL debe usar https://.');
+  if (env.PAYMENT_DRIVER === 'fake') issues.push('PAYMENT_DRIVER=fake simula los pagos: use none o un proveedor real.');
+  if (env.PAYMENT_DRIVER !== 'none' && !env.PAYMENT_RETURN_URL.startsWith('https://')) issues.push('PAYMENT_RETURN_URL debe usar https://.');
   return issues;
 }
 

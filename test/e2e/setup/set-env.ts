@@ -22,6 +22,8 @@ Object.assign(process.env, {
   // Web Push desactivado aunque `.env` tenga claves.
   VAPID_PUBLIC_KEY: '',
   VAPID_PRIVATE_KEY: '',
+  PAYMENT_DRIVER: 'fake',
+  PAYMENT_RETURN_URL: `${E2E_ORIGIN}/{locale}/dashboard/compras`,
   PASSWORD_RESET_URL: `${E2E_ORIGIN}/{locale}/restablecer-contrasena`,
 });
 delete process.env.COOKIE_DOMAIN;

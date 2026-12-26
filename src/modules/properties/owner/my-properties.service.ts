@@ -169,7 +169,7 @@ export class MyPropertiesService {
       }
       const {
         id: _id, slug: _slug, status: _status, ownerId: _ownerId, createdAt: _c, updatedAt: _u, publishedAt: _p, expiresAt: _e,
-        moderationNote: _m, featured: _f, badge: _b, media: _media, owner: _owner, virtualTour: _tour, ...fields
+        moderationNote: _m, featured: _f, featuredUntil: _fu, badge: _b, media: _media, owner: _owner, virtualTour: _tour, ...fields
       } = source;
       const copy = await this.prisma.property.create({
         data: { ...fields, id: copyId, slug: createSlug(source.title), status: PropertyStatus.draft, owner: { connect: { id: ownerId } }, media: { create: media } },

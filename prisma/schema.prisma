@@ -72,6 +72,7 @@ model User {
   termsAcceptances        TermsAcceptance[]
   propertyStatusHistories PropertyStatusHistory[]
   propertyReports         PropertyReport[]
+  orders                  Order[]
   reportedCases           PropertyReportCase[]    @relation("ReportedOwner")
   resolvedCases           PropertyReportCase[]    @relation("ReportResolver")
 }
@@ -333,13 +334,15 @@ model Property {
   heating       String @default("")
   energyRating  String @default("")
 
-  description     String   @default("")
+  description     String    @default("")
   characteristics String[]
   amenities       String[]
   highlights      String[]
-  surroundings    String   @default("")
+  surroundings    String    @default("")
   badge           String?
-  featured        Boolean  @default(false)
+  featured        Boolean   @default(false)
+  /// Fin del destacado comprado. null = sin fecha de fin (lo puso administración) o no destacado.
+  featuredUntil   DateTime?
 
   /// Última observación de moderación (rechazo, cambios solicitados o suspensión).
   moderationNote String?
@@ -355,11 +358,13 @@ model Property {
   history     PropertyStatusHistory[]
   dailyStats  PropertyDailyStat[]
   reportCases PropertyReportCase[]
+  orders      Order[]
 
   @@index([status, operation])
   @@index([status, updatedAt])
   @@index([status, createdAt])
   @@index([expiresAt])
+  @@index([featuredUntil])
   @@index([postalCode])
   @@index([ownerId, status])
   @@index([city])
@@ -641,4 +646,107 @@ model SecurityAuditLog {
   @@index([event, createdAt])
   @@index([userId, createdAt])
   @@index([actorId, createdAt])
+}
+
+// ───────────────────────────── Servicios y pedidos ─────────────────────────────
+
+enum ServiceKind {
+  /// Destaca un anuncio durante durationDays.
+  featured_listing
+  /// Suma durationDays al vencimiento de un anuncio.
+  listing_renewal
+  /// Una plaza más que las del plan durante durationDays.
+  extra_listing
+}
+
+enum OrderStatus {
+  pending
+  paid
+  failed
+  cancelled
+  refunded
+}
+
+/// Extra de pago que se compra suelto, aparte del plan.
+model Service {
+  id              String           @id /// Slug, no cambia.
+  kind            ServiceKind
+  /// CHF enteros. null = sin definir: no se puede activar.
+  priceCHF        Int?
+  durationDays    Int?
+  /// Vacío = todos.
+  advertiserKinds AdvertiserKind[]
+  /// Vacío = todos los planes.
+  planIds         String[]
+  active          Boolean          @default(false)
+  sortOrder       Int              @default(0)
+  /// { es: { name, description }, en?, "de-CH"?, fr? }
+  content         Json
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  orders Order[]
+}
+
+/// Compra de un servicio. Guarda precio, duración y textos del momento y sobrevive al borrado del anuncio
+/// y de la cuenta (justificante contable). Nunca contiene datos de tarjetas.
+model Order {
+  id                String      @id @default(uuid())
+  number            Int         @unique @default(autoincrement())
+  userId            String?
+  serviceId         String
+  kind              ServiceKind
+  serviceContent    Json
+  amountCHF         Int
+  durationDays      Int
+  propertyId        String?
+  propertyTitle     String?
+  status            OrderStatus @default(pending)
+  /// Cuenta, servicio y anuncio mientras está pendiente; null después: un solo pedido pendiente por compra.
+  openKey           String?     @unique
+  provider          String
+  providerReference String?
+  checkoutUrl       String?
+  /// Límite para pagar.
+  expiresAt         DateTime
+  paidAt            DateTime?
+  refundedAt        DateTime?
+  /// Periodo en que se aplica el servicio. null = no aplicado.
+  effectStartsAt    DateTime?
+  effectEndsAt      DateTime?
+  /// OrderIssue (src/modules/orders/orders.dto.ts): requiere atención de administración.
+  issue             String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  user     User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  service  Service        @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  property Property?      @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  events   PaymentEvent[]
+
+  @@unique([provider, providerReference])
+  @@index([userId, createdAt])
+  @@index([userId, kind, effectEndsAt])
+  @@index([propertyId])
+  @@index([serviceId])
+  @@index([status, createdAt])
+  @@index([status, expiresAt])
+}
+
+/// Avisos del proveedor de pagos ya procesados: el mismo aviso no se aplica dos veces.
+model PaymentEvent {
+  id           String   @id @default(uuid())
+  provider     String
+  /// Id del aviso en el proveedor.
+  eventId      String
+  orderId      String
+  type         String
+  /// Céntimos cobrados o devueltos.
+  amountRappen Int?
+  receivedAt   DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, eventId])
+  @@index([orderId, receivedAt])
 }

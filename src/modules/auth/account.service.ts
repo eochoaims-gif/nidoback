@@ -27,7 +27,7 @@ export class AccountService {
       where: { id: userId },
       select: { id: true, email: true, name: true, role: true, intent: true, region: true, language: true, phone: true, createdAt: true, updatedAt: true },
     });
-    const [advertiser, properties, favorites, notifications, sessions, files, termsAcceptances, propertyReports] = await Promise.all([
+    const [advertiser, properties, favorites, notifications, sessions, files, termsAcceptances, propertyReports, orders] = await Promise.all([
       this.prisma.advertiserProfile.findUnique({
         where: { userId },
         include: {
@@ -58,6 +58,14 @@ export class AccountService {
         select: { reason: true, details: true, createdAt: true, case: { select: { propertyTitle: true, status: true } } },
         orderBy: { createdAt: 'asc' },
       }),
+      this.prisma.order.findMany({
+        where: { userId },
+        select: {
+          number: true, serviceId: true, serviceContent: true, amountCHF: true, durationDays: true, propertyTitle: true, status: true,
+          createdAt: true, paidAt: true, refundedAt: true, effectStartsAt: true, effectEndsAt: true,
+        },
+        orderBy: { number: 'asc' },
+      }),
     ]);
 
     this.security.record('account_data_exported', { userId });
@@ -79,6 +87,7 @@ export class AccountService {
       favorites: favorites.map((favorite) => ({ createdAt: favorite.createdAt, property: favorite.property })),
       notifications,
       propertyReports,
+      orders,
       sessions,
       // Los documentos privados no se incluyen como enlace: se descargan con la sesión desde la API.
       files: files.map(({ storageKey, ...file }) => ({ ...file, url: file.visibility === 'public' ? this.files.urlFor({ storageKey, visibility: file.visibility }) : null })),
@@ -117,7 +126,8 @@ export class AccountService {
   private async erase(userId: string): Promise<void> {
     const files = await this.prisma.storedFile.findMany({ where: { ownerId: userId }, select: { storageKey: true, visibility: true } });
     const properties = await this.prisma.property.findMany({ where: { ownerId: userId }, select: { id: true } });
-    // Todo lo demás se borra en cascada (ver relaciones `onDelete: Cascade` del esquema).
+    // Todo lo demás se borra en cascada (ver relaciones `onDelete: Cascade` del esquema). Los pedidos se conservan
+    // sin la cuenta, como justificante contable.
     await this.prisma.user.delete({ where: { id: userId } });
     await this.files.purgeStorage(files, properties.map(({ id }) => propertyFolder(id)));
   }

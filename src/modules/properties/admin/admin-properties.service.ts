@@ -226,7 +226,11 @@ export class AdminPropertiesService {
     const updated = await this.prisma.$transaction(async (tx) => {
       const current = await tx.property.findUnique({ where: { id }, select: { featured: true } });
       if (!current) throw notFound();
-      const result = await tx.property.update({ where: { id }, data: { featured: dto.featured, badge: dto.badge }, include: adminInclude });
+      // Quitar o poner el destacado a mano anula la fecha de fin del comprado; guardarlo sin cambios la conserva.
+      const changed = dto.featured !== undefined && dto.featured !== current.featured;
+      const result = await tx.property.update({
+        where: { id }, data: { featured: dto.featured, badge: dto.badge, ...(changed ? { featuredUntil: null } : {}) }, include: adminInclude,
+      });
       if (result.featured !== current.featured) {
         await recordPropertyHistory(tx, {
           propertyId: id, actorId: adminId, action: result.featured ? 'featured' : 'unfeatured', fromStatus: result.status, toStatus: result.status,

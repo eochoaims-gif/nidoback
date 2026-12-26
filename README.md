@@ -368,6 +368,16 @@ Contrato: `nido-marketplace/docs/contrato-admin-propiedades.md`.
 - **Repartos:** `review.decisions` suma `decided`; `review.pendingAge` reparte la cola actual por horas desde el último envío y suma `pending` (`unknown`: sin envío registrado). `audience.byOperation` y `byPropertyType` usan la operación y el tipo que el anuncio tiene hoy y solo incluyen grupos con datos.
 - **Límites:** al borrar una cuenta o un anuncio, sus cifras desaparecen también del pasado.
 
+## Servicios, pedidos y pagos
+
+Extras de pago sueltos (destacar, ampliar la publicación, plaza adicional). Contrato completo: [docs/contrato-servicios-pagos.md](docs/contrato-servicios-pagos.md).
+
+- **El cobro está apagado** (`PAYMENT_DRIVER=none`) hasta elegir proveedor. La migración crea tres servicios inactivos, sin precio ni duración: los define administración.
+- `PaymentProvider` es el puerto del proveedor. `fake` lo simula en desarrollo y la API no arranca con él en producción.
+- El aviso firmado del proveedor es lo único que marca un pedido como cobrado. El aviso, el estado y el servicio se guardan en una transacción; los avisos repetidos se ignoran.
+- Si lo comprado ya no se puede aplicar, el pedido queda cobrado con `issue` y administración lo reintenta.
+- Los pedidos sobreviven al borrado del anuncio y de la cuenta, sin datos personales.
+
 ## Denuncias de anuncios
 
 - **Envío:** `POST /properties/:slug/reports { reason, details? }`, con o sin sesión, 5 por hora e IP. `details` es obligatorio con `other`. El anunciante no puede denunciar su propio anuncio (403 `own_property`).

@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { AppModule } from '../../../src/app.module';
 import { Role } from '../../../src/generated/prisma/client';
-import { configureApp } from '../../../src/main';
+import { configureApp, NEST_OPTIONS } from '../../../src/main';
 import { Mailer, type MailMessage } from '../../../src/modules/mail/mailer';
 import { DEFAULT_PLANS } from '../../../src/modules/plans/plan-defaults';
 import { PrismaService } from '../../../src/prisma/prisma.service';
@@ -73,7 +73,7 @@ export async function createTestApp(): Promise<TestApp> {
     .useValue(throttler)
     .compile();
 
-  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error'] });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ ...NEST_OPTIONS, logger: ['error'] });
   await configureApp(app);
   await app.init();
 

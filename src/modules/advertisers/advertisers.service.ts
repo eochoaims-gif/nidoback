@@ -180,8 +180,8 @@ export class AdvertisersService {
 
   /** Cupo actual del anunciante (lo mismo que comprueba el envío a revisión). */
   async quota(userId: string): Promise<QuotaDto> {
-    const { plan, used, remaining } = await this.eligibility.quota(userId);
-    return { planId: plan?.id ?? null, planActive: plan?.active ?? false, limit: plan?.maxActiveListings ?? 0, used, remaining };
+    const { plan, limit, used, remaining } = await this.eligibility.quota(userId);
+    return { planId: plan?.id ?? null, planActive: plan?.active ?? false, limit, used, remaining };
   }
 
   /** Selección de plan (sin cobro: las tarifas son demostrativas). */
@@ -200,9 +200,11 @@ export class AdvertisersService {
   private async assignablePlan(userId: string, planId: string) {
     const plan = await this.prisma.plan.findUnique({ where: { id: this.plans.normalizeId(planId) } });
     if (!plan?.active) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Plan no disponible.' });
-    const { used } = await this.eligibility.quota(userId);
-    if (used > plan.maxActiveListings) {
-      throw new ConflictException({ code: 'PLAN_LIMIT_EXCEEDED', message: 'Tiene más anuncios activos de los que permite este plan.', used, limit: plan.maxActiveListings });
+    const { plan: current, limit: currentLimit, used } = await this.eligibility.quota(userId);
+    // Las plazas adicionales compradas se conservan al cambiar de plan.
+    const limit = plan.maxActiveListings + (current ? currentLimit - current.maxActiveListings : 0);
+    if (used > limit) {
+      throw new ConflictException({ code: 'PLAN_LIMIT_EXCEEDED', message: 'Tiene más anuncios activos de los que permite este plan.', used, limit });
     }
     return plan;
   }

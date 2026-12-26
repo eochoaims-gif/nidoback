@@ -49,12 +49,13 @@ export class PropertyExpirationScheduler {
 
     let warned = 0;
     for (const property of expiring) {
-      // Un solo aviso por publicación.
+      // Un solo aviso por vencimiento: si se renueva, se vuelve a avisar.
+      const windowStart = property.expiresAt!.getTime() - WARNING_DAYS * DAY_MS;
       const alreadyWarned = await this.prisma.notification.count({
         where: {
           type: NotificationType.property_expiring,
           propertyId: property.id,
-          createdAt: { gte: property.publishedAt ?? new Date(0) },
+          createdAt: { gte: new Date(Math.max(windowStart, property.publishedAt?.getTime() ?? 0)) },
         },
       });
       if (alreadyWarned) continue;
@@ -63,7 +64,7 @@ export class PropertyExpirationScheduler {
         this.prisma,
         DomainEvents.PropertyExpiring,
         new PropertyExpiringEvent(property.id, property.ownerId, property.title, property.expiresAt!),
-        `${DomainEvents.PropertyExpiring}:${property.id}:${(property.publishedAt ?? new Date(0)).toISOString()}`,
+        `${DomainEvents.PropertyExpiring}:${property.id}:${property.expiresAt!.toISOString()}`,
       );
       if (enqueued) warned++;
     }

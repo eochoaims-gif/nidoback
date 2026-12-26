@@ -1,10 +1,12 @@
 import { ForbiddenException, Injectable, UnprocessableEntityException } from '@nestjs/common';
-import { VerificationStatus, type Plan } from '../../generated/prisma/client';
+import { OrderStatus, ServiceKind, VerificationStatus, type Plan } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { QUOTA_STATUSES } from './domain/property-status.machine';
 
 export interface ListingQuota {
   plan: Pick<Plan, 'id' | 'maxActiveListings' | 'durationDays' | 'mode' | 'active'> | null;
+  /** Anuncios activos permitidos: los del plan más las plazas adicionales vigentes. */
+  limit: number;
   used: number;
   remaining: number;
 }
@@ -15,15 +17,20 @@ export class AdvertiserEligibilityService {
   constructor(private readonly prisma: PrismaService) {}
 
   async quota(userId: string): Promise<ListingQuota> {
-    const [profile, used] = await Promise.all([
+    const now = new Date();
+    const [profile, used, extra] = await Promise.all([
       this.prisma.advertiserProfile.findUnique({
         where: { userId },
         select: { plan: { select: { id: true, maxActiveListings: true, durationDays: true, mode: true, active: true } } },
       }),
       this.prisma.property.count({ where: { ownerId: userId, status: { in: [...QUOTA_STATUSES] } } }),
+      this.prisma.order.count({
+        where: { userId, kind: ServiceKind.extra_listing, status: OrderStatus.paid, effectStartsAt: { lte: now }, effectEndsAt: { gt: now } },
+      }),
     ]);
     const plan = profile?.plan ?? null;
-    return { plan, used, remaining: plan ? Math.max(plan.maxActiveListings - used, 0) : 0 };
+    const limit = plan ? plan.maxActiveListings + extra : 0;
+    return { plan, limit, used, remaining: Math.max(limit - used, 0) };
   }
 
   async assertNotSuspended(userId: string): Promise<void> {
