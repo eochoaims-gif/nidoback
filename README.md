@@ -441,6 +441,18 @@ Valor actual: **4**, porque las peticiones pasan por cuatro proxies (cada salto,
 
 Prueba de falsificación: 12 intentos de login con un `X-Forwarded-For` distinto en cada uno reciben 429 a partir del 11.º; el límite se aplica a la IP real, no a la declarada. Si cambia el alojamiento del frontend o se quita el proxy `/api/v1`, vuelva a calibrar.
 
+## Supabase
+
+- **Conexión:** *Connect → Session pooler* (puerto 5432, admite IPv4 y migraciones), con `?sslmode=verify-full&sslrootcert=prisma/certs/supabase-root-2021-ca.crt&connection_limit=5`. El certificado raíz de Supabase es público y va en el repositorio; no desactive la verificación.
+- **API de datos cerrada:** Supabase publica el esquema `public` en su propia API. La migración `close_public_data_api` activa la seguridad por filas y quita los permisos de `anon` y `authenticated`: solo entra el backend. Toda tabla nueva necesita `ALTER TABLE … ENABLE ROW LEVEL SECURITY` en su migración (lo comprueba `database-copy.e2e-spec.ts`).
+- **Copiar los datos** a una base vacía con las migraciones aplicadas; no modifica el origen y se niega si el destino ya tiene datos:
+
+```bash
+SOURCE_DATABASE_URL=… TARGET_DATABASE_URL=… pnpm db:copy
+```
+
+- **Cambio en producción:** aplique las migraciones, detenga la API para que nadie escriba, copie, cambie `DATABASE_URL` y vuelva a arrancar. Lo escrito en la base antigua después de copiar no pasa a la nueva.
+
 ## Pruebas e2e
 
 Arrancan la API completa en memoria (mismos guards, filtros, pipes, cabeceras y límites que en producción, vía `configureApp`) y la recorren con peticiones HTTP reales (`supertest`) contra PostgreSQL.

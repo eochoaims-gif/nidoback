@@ -35,6 +35,8 @@ jobs:
 
     env:
       E2E_DATABASE_URL: postgresql://nido:nido@localhost:5432/nido_e2e?schema=public
+      # Segunda base desechable: la crea la prueba de copia al aplicar las migraciones.
+      E2E_COPY_DATABASE_URL: postgresql://nido:nido@localhost:5432/nido_e2e_copy?schema=public
 
     steps:
       # Acciones fijadas por commit: una etiqueta se puede mover a otro código. Dependabot propone las nuevas.

@@ -19,6 +19,7 @@
     "prisma:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:dev": "prisma dev",
+    "db:copy": "tsx src/scripts/copy-database.ts",
     "postinstall": "prisma generate",
     "admin:create": "tsx src/scripts/create-admin.ts",
     "storage:check": "tsx src/scripts/check-storage.ts"
