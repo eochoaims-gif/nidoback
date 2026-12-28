@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { DomainEvents, PropertySubmittedEvent, PropertyWithdrawnEvent } from '../../../common/events/domain-events';
 import { OutboxService } from '../../outbox/outbox.service';
-import { MediaKind, Prisma, PropertyStatus, type StoredFile } from '../../../generated/prisma/client';
+import { MediaKind, Prisma, PropertyStatus, type PropertyType, type StoredFile } from '../../../generated/prisma/client';
 import { paginate, type Paginated } from '../../../common/dto/pagination.dto';
 import { createSlug } from '../../../common/utils/slug';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -11,13 +11,18 @@ import { propertyFolder, propertyMediaPolicy } from '../../storage/upload-polici
 import { AdvertiserEligibilityService, type ListingQuota } from '../advertiser-eligibility.service';
 import { diffLiveEdit, LIVE_STATUSES, type ReviewField } from '../domain/live-edit.policy';
 import { ownerHistoryAction, recordPropertyHistory } from '../domain/property-history';
+import { recordModeration } from '../domain/property-moderation';
 import { PropertyStatusMachine } from '../domain/property-status.machine';
+import { clearNotApplicable, notApplicableFields } from '../domain/property-type.rules';
 import { getSubmissionIssues } from '../domain/submission.policy';
-import { propertyInclude, PropertyMapper, type AdvertiserPropertyDto, type PropertyMediaDto, type PropertyWithRelations } from '../property.mapper';
+import type { AdvertiserPropertyDto, PropertyMediaDto } from '../property.dto';
+import { mediaLimit } from '../domain/media-limits';
+import { propertyInclude, PropertyMapper, type PropertyWithRelations } from '../property.mapper';
+import { toCreateData, toFullProperty, updatePropertyIf, type PropertyData } from '../property-record';
 import type { MyPropertiesQueryDto } from './dto/property-input.dto';
+import type { VideoTextDto } from './dto/video-text.dto';
 import { toPropertyData, type AdvertiserPropertyInputDto, type ReorderMediaContractDto } from './dto/advertiser-property-input.dto';
 
-const MEDIA_LIMITS: Record<MediaKind, number> = { image: 30, video: 3, document: 10 };
 
 export interface OwnerSummaryDto {
   total: number;
@@ -88,17 +93,19 @@ export class MyPropertiesService {
 
   async create(ownerId: string, dto: AdvertiserPropertyInputDto): Promise<AdvertiserPropertyDto> {
     const owner = await this.prisma.user.findUniqueOrThrow({ where: { id: ownerId }, select: { name: true, email: true } });
-    const fields = toPropertyData(dto) as Prisma.PropertyUncheckedCreateInput;
+    const fields = withTypeRules(dto, null);
     const property = await this.prisma.property.create({
       data: {
-        ...fields,
-        title: dto.title ?? '',
-        // Igual que `createInitialPropertyFormValues`: el contacto parte de los datos de registro.
-        contactName: dto.contact?.name || owner.name,
-        contactEmail: dto.contact?.email || owner.email,
-        slug: createSlug(dto.title || 'propiedad'),
-        ownerId,
-        status: PropertyStatus.draft,
+        ...toCreateData({
+          ...fields,
+          title: dto.title ?? '',
+          // Igual que `createInitialPropertyFormValues`: el contacto parte de los datos de registro.
+          contactName: dto.contact?.name || owner.name,
+          contactEmail: dto.contact?.email || owner.email,
+          slug: createSlug(dto.title || 'propiedad'),
+          status: PropertyStatus.draft,
+        }),
+        owner: { connect: { id: ownerId } },
       },
       include: propertyInclude,
     });
@@ -109,19 +116,20 @@ export class MyPropertiesService {
     const property = await this.load(ownerId, id);
     if (LIVE_STATUSES.includes(property.status)) return this.updateLive(ownerId, property, dto);
     this.assertEditable(property);
-    return this.prisma.$transaction((tx) => this.saveIfUnchanged(tx, property, toPropertyData(dto)));
+    return this.prisma.$transaction((tx) => this.saveIfUnchanged(tx, property, withTypeRules(dto, property.propertyType)));
   }
 
   /** Anuncio publicado o pausado: guarda al instante lo que no necesita revisión y lo deja en el historial. */
   private async updateLive(ownerId: string, property: PropertyWithRelations, dto: AdvertiserPropertyInputDto): Promise<AdvertiserPropertyDto> {
-    const { data, reviewFields, changes } = diffLiveEdit(property, toPropertyData(dto));
+    const current = toFullProperty(property);
+    const { data, reviewFields, changes } = diffLiveEdit(current, withTypeRules(dto, property.propertyType));
     if (reviewFields.length) throw reviewRequired(property.status, reviewFields);
     if (!changes.length) return this.mapper.toAdvertiser(property);
 
     // No puede quedar visible con datos obligatorios vacíos; lo que ya faltaba no impide otros cambios.
     const images = property.media.filter((media) => media.kind === MediaKind.image).length;
-    const previous = getSubmissionIssues(property, images);
-    const issues = getSubmissionIssues({ ...property, ...data } as PropertyWithRelations, images).filter((issue) => !previous.includes(issue));
+    const previous = getSubmissionIssues(current, images);
+    const issues = getSubmissionIssues({ ...current, ...data }, images).filter((issue) => !previous.includes(issue));
     if (issues.length) throw new UnprocessableEntityException({ code: 'PROPERTY_INCOMPLETE', message: 'Faltan datos obligatorios.', issues });
 
     return this.prisma.$transaction(async (tx) => {
@@ -134,9 +142,9 @@ export class MyPropertiesService {
   }
 
   /** La condición evita guardar en un anuncio que acaba de publicarse, enviarse a revisión o suspenderse. */
-  private async saveIfUnchanged(tx: Prisma.TransactionClient, property: PropertyWithRelations, data: Prisma.PropertyUncheckedUpdateInput): Promise<AdvertiserPropertyDto> {
-    const { count } = await tx.property.updateMany({ where: { id: property.id, status: property.status }, data: data as Prisma.PropertyUncheckedUpdateManyInput });
-    if (!count) throw new ConflictException({ code: 'STALE_PROPERTY', message: 'El estado del anuncio acaba de cambiar. Vuelva a cargarlo.' });
+  private async saveIfUnchanged(tx: Prisma.TransactionClient, property: PropertyWithRelations, data: PropertyData): Promise<AdvertiserPropertyDto> {
+    const saved = await updatePropertyIf(tx, property.id, { status: property.status }, data);
+    if (!saved) throw new ConflictException({ code: 'STALE_PROPERTY', message: 'El estado del anuncio acaba de cambiar. Vuelva a cargarlo.' });
     return this.mapper.toAdvertiser(await tx.property.findUniqueOrThrow({ where: { id: property.id }, include: propertyInclude }));
   }
 
@@ -162,17 +170,17 @@ export class MyPropertiesService {
         if (item.file) {
           const file = await this.files.duplicate(item.file, ownerId, propertyMediaPolicy(item.kind, copyId).folder);
           copiedFiles.push(file);
-          media.push({ kind: item.kind, position: item.position, file: { connect: { id: file.id } } });
+          media.push({ kind: item.kind, position: item.position, title: item.title, description: item.description, file: { connect: { id: file.id } } });
         } else {
-          media.push({ kind: item.kind, position: item.position, externalUrl: item.externalUrl });
+          media.push({ kind: item.kind, position: item.position, title: item.title, description: item.description, externalUrl: item.externalUrl });
         }
       }
       const {
         id: _id, slug: _slug, status: _status, ownerId: _ownerId, createdAt: _c, updatedAt: _u, publishedAt: _p, expiresAt: _e,
         moderationNote: _m, featured: _f, featuredUntil: _fu, badge: _b, media: _media, owner: _owner, virtualTour: _tour, ...fields
-      } = source;
+      } = toFullProperty(source);
       const copy = await this.prisma.property.create({
-        data: { ...fields, id: copyId, slug: createSlug(source.title), status: PropertyStatus.draft, owner: { connect: { id: ownerId } }, media: { create: media } },
+        data: { ...toCreateData({ ...fields, slug: createSlug(source.title), status: PropertyStatus.draft }), id: copyId, owner: { connect: { id: ownerId } }, media: { create: media } },
         include: propertyInclude,
       });
       return this.mapper.toAdvertiser(copy);
@@ -192,15 +200,13 @@ export class MyPropertiesService {
       });
     }
 
-    const data: Prisma.PropertyUpdateManyMutationInput = { status };
     if (status === PropertyStatus.in_review) {
       const images = property.media.filter((media) => media.kind === MediaKind.image).length;
-      const issues = getSubmissionIssues(property, images);
+      const issues = getSubmissionIssues(toFullProperty(property), images);
       if (issues.length) {
         throw new UnprocessableEntityException({ code: 'PROPERTY_INCOMPLETE', message: 'Faltan datos obligatorios.', issues });
       }
       await this.eligibility.assertCanSubmit(ownerId);
-      data.moderationNote = null;
     }
     if (status === PropertyStatus.published && property.expiresAt && property.expiresAt <= new Date()) {
       throw new ConflictException({ code: 'PROPERTY_EXPIRED', message: 'El anuncio ha vencido.' });
@@ -210,8 +216,10 @@ export class MyPropertiesService {
 
     const updated = await this.prisma.$transaction(async (tx) => {
       // La condición evita pisar una suspensión de administración hecha al mismo tiempo.
-      const { count } = await tx.property.updateMany({ where: { id, status: property.status }, data });
+      const { count } = await tx.property.updateMany({ where: { id, status: property.status }, data: { status } });
       if (!count) throw new ConflictException({ code: 'INVALID_STATUS_TRANSITION', message: 'El estado del anuncio acaba de cambiar. Vuelva a cargarlo.' });
+      // Un envío nuevo deja sin efecto la observación anterior.
+      if (status === PropertyStatus.in_review) await recordModeration(tx, { propertyId: id, status, note: null, reviewerId: null });
       const result = await tx.property.findUniqueOrThrow({ where: { id }, include: propertyInclude });
       await recordPropertyHistory(tx, {
         propertyId: id, actorId: ownerId, action: ownerHistoryAction(property.status, status), fromStatus: property.status, toStatus: status,
@@ -230,10 +238,11 @@ export class MyPropertiesService {
 
   // ───────── Medios ─────────
 
-  async addMedia(ownerId: string, id: string, kind: MediaKind, upload: Express.Multer.File | undefined): Promise<PropertyMediaDto> {
+  async addMedia(ownerId: string, id: string, kind: MediaKind, upload: Express.Multer.File | undefined, text: VideoTextDto): Promise<PropertyMediaDto> {
+    assertTextAllowed(kind, text);
     const count = await this.assertCanAddMedia(ownerId, id, kind);
     const file = await this.files.store(ownerId, upload, propertyMediaPolicy(kind, id));
-    return this.attachMedia(ownerId, id, kind, count, file);
+    return this.attachMedia(ownerId, id, kind, count, file, text);
   }
 
   /**
@@ -246,10 +255,27 @@ export class MyPropertiesService {
     return this.files.createDirectUpload(ownerId, propertyMediaPolicy(MediaKind.video, id), declared, directUploadContext(id));
   }
 
-  async completeDirectUpload(ownerId: string, id: string, uploadToken: string): Promise<PropertyMediaDto> {
+  async completeDirectUpload(ownerId: string, id: string, uploadToken: string, text: VideoTextDto): Promise<PropertyMediaDto> {
     const count = await this.assertCanAddMedia(ownerId, id, MediaKind.video);
     const file = await this.files.completeDirectUpload(ownerId, propertyMediaPolicy(MediaKind.video, id), uploadToken, directUploadContext(id));
-    return this.attachMedia(ownerId, id, MediaKind.video, count, file);
+    return this.attachMedia(ownerId, id, MediaKind.video, count, file, text);
+  }
+
+  /** Título y descripción de un vídeo. Mismas reglas que los archivos: en un anuncio publicado exige revisión. */
+  async updateVideoText(ownerId: string, id: string, mediaId: string, { title, description }: VideoTextDto): Promise<PropertyMediaDto> {
+    const property = await this.load(ownerId, id);
+    this.assertEditable(property);
+    const media = property.media.find((item) => item.id === mediaId);
+    if (!media) throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Archivo no encontrado.' });
+    assertTextAllowed(media.kind, { title, description });
+    const saved = await this.prisma.$transaction(async (tx) => {
+      // Primero la fila del anuncio: si acaba de enviarse a revisión, no se cambia nada.
+      const updated = await this.saveIfUnchanged(tx, property, {});
+      const { count } = await tx.propertyMedia.updateMany({ where: { id: mediaId, propertyId: id }, data: { title, description } });
+      return count ? updated.media.find((item) => item.id === mediaId) : undefined;
+    });
+    if (!saved) throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Archivo no encontrado.' });
+    return { ...saved, title: title === undefined ? saved.title : title, description: description === undefined ? saved.description : description };
   }
 
   /** Devuelve cuántos archivos de ese tipo tiene ya el anuncio. */
@@ -257,15 +283,16 @@ export class MyPropertiesService {
     const property = await this.load(ownerId, id);
     this.assertEditable(property);
     const count = property.media.filter((media) => media.kind === kind).length;
-    if (count >= MEDIA_LIMITS[kind]) {
-      throw new UnprocessableEntityException({ code: 'MEDIA_LIMIT_REACHED', message: `Máximo ${MEDIA_LIMITS[kind]} archivos de tipo ${kind}.` });
+    const limit = mediaLimit(kind, property.owner.advertiser?.plan);
+    if (count >= limit) {
+      throw new UnprocessableEntityException({ code: 'MEDIA_LIMIT_REACHED', message: `Máximo ${limit} archivos de tipo ${kind}.`, kind, limit });
     }
     return count;
   }
 
-  private async attachMedia(ownerId: string, id: string, kind: MediaKind, count: number, file: StoredFile): Promise<PropertyMediaDto> {
+  private async attachMedia(ownerId: string, id: string, kind: MediaKind, count: number, file: StoredFile, { title, description }: VideoTextDto): Promise<PropertyMediaDto> {
     try {
-      const media = await this.prisma.propertyMedia.create({ data: { propertyId: id, kind, position: count, fileId: file.id } });
+      const media = await this.prisma.propertyMedia.create({ data: { propertyId: id, kind, position: count, fileId: file.id, title, description } });
       await this.prisma.property.update({ where: { id }, data: { updatedAt: new Date() } });
       const saved = this.mapper.toAdvertiser(await this.load(ownerId, id)).media.find((item) => item.id === media.id);
       if (!saved) throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Archivo no encontrado.' });
@@ -337,6 +364,17 @@ export class MyPropertiesService {
   }
 }
 
+/** Datos recibidos según el tipo de inmueble (el que llega o, si no llega, el guardado): 422 si alguno no aplica. */
+function withTypeRules(dto: AdvertiserPropertyInputDto, storedType: PropertyType | null): PropertyData {
+  const data = toPropertyData(dto);
+  const type = data.propertyType === undefined ? storedType : data.propertyType;
+  const fields = notApplicableFields(type, data);
+  if (fields.length) {
+    throw new UnprocessableEntityException({ code: 'FIELD_NOT_APPLICABLE', message: 'Este tipo de inmueble no admite esos datos.', fields });
+  }
+  return { ...data, ...(clearNotApplicable(type) as PropertyData) };
+}
+
 /** El cliente avisa, pasa el anuncio a `draft`, guarda y lo envía a revisión. */
 function reviewRequired(status: PropertyStatus, fields: ReviewField[]): ConflictException {
   return new ConflictException({
@@ -345,6 +383,12 @@ function reviewRequired(status: PropertyStatus, fields: ReviewField[]): Conflict
     fields,
     status,
   });
+}
+
+/** Las fotos y los documentos no llevan texto. */
+function assertTextAllowed(kind: MediaKind, { title, description }: VideoTextDto): void {
+  if (kind === MediaKind.video || (!title && !description)) return;
+  throw new UnprocessableEntityException({ code: 'MEDIA_TEXT_NOT_SUPPORTED', message: 'Solo los vídeos admiten título y descripción.' });
 }
 
 /** El token de subida solo sirve para los vídeos de este anuncio. */

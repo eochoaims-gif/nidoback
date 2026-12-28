@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsIn, IsInt, IsString, MaxLength, Min, MinLength } from 'class-validator';
 import { UploadPolicies } from '../../../storage/upload-policies';
+import { VideoTextDto } from './video-text.dto';
 
 const VIDEO_TYPES = Object.keys(UploadPolicies.propertyVideo.allowed);
 
@@ -22,7 +23,7 @@ export class StartDirectUploadDto {
   size!: number;
 }
 
-export class CompleteDirectUploadDto {
+export class CompleteDirectUploadDto extends VideoTextDto {
   @ApiProperty()
   @IsString()
   @MinLength(10)

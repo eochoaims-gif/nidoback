@@ -12,6 +12,7 @@ import * as argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
 import demoProperties from './seed-data/demo-properties.json';
 import { DEFAULT_PLANS } from '../src/modules/plans/plan-defaults';
+import { toCreateData } from '../src/modules/properties/property-record';
 import { pgPoolConfig } from '../src/prisma/pg-pool-config';
 
 type DemoProperty = (typeof demoProperties)[number] & { floor?: number; adminFee?: number; lotArea?: number };
@@ -79,7 +80,6 @@ async function seedDemoCatalog(): Promise<void> {
     const operation = raw.operation as Operation;
     const data = {
       slug: raw.slug,
-      ownerId: owner.id,
       status: PropertyStatus.published,
       title: raw.title,
       operation,
@@ -115,7 +115,8 @@ async function seedDemoCatalog(): Promise<void> {
       where: { id: raw.id },
       create: {
         id: raw.id,
-        ...data,
+        ...toCreateData(data),
+        owner: { connect: { id: owner.id } },
         media: { create: raw.images.map((url, position) => ({ kind: MediaKind.image, position, externalUrl: url })) },
       },
       update: {},
@@ -128,7 +129,8 @@ async function seedDemoCatalog(): Promise<void> {
  * Anunciante de PRUEBA para el equipo (opcional): particular, verificación ya aprobada y plan Starter
  * (10 anuncios activos), sin anuncios. Solo son datos: sus anuncios pasan por las mismas reglas
  * (completitud, cupo del plan, moderación de un administrador).
- * Se crea si se definen SEED_TEST_ADVERTISER_EMAIL y SEED_TEST_ADVERTISER_PASSWORD; no sobrescribe una cuenta existente.
+ * Se crea si se definen SEED_TEST_ADVERTISER_EMAIL y SEED_TEST_ADVERTISER_PASSWORD; no sobrescribe una cuenta existente,
+ * salvo para dar por confirmado su correo: así puede enviar anuncios a revisión sin recibir el enlace.
  */
 async function seedTestAdvertiser(): Promise<void> {
   const email = process.env.SEED_TEST_ADVERTISER_EMAIL?.trim().toLowerCase();
@@ -143,7 +145,8 @@ async function seedTestAdvertiser(): Promise<void> {
   }
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) {
-    console.log(`= Anunciante de prueba ${email} ya existe (sin cambios)`);
+    const { count } = await prisma.user.updateMany({ where: { id: existing.id, role: Role.ADVERTISER, emailVerifiedAt: null }, data: { emailVerifiedAt: new Date() } });
+    console.log(`= Anunciante de prueba ${email} ya existe (${count ? 'correo confirmado' : 'sin cambios'})`);
     return;
   }
   const name = 'Anunciante de Prueba';
@@ -153,6 +156,7 @@ async function seedTestAdvertiser(): Promise<void> {
       name,
       passwordHash: await hash(password),
       role: Role.ADVERTISER,
+      emailVerifiedAt: new Date(),
       intent: 'publicar',
       advertiser: {
         create: {

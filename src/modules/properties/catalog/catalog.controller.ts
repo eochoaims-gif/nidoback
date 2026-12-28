@@ -1,8 +1,9 @@
 import { Controller, DefaultValuePipe, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiPaginatedResponse } from '../../../common/decorators/api-paginated-response.decorator';
 import { Public } from '../../../common/decorators/public.decorator';
 import type { Paginated } from '../../../common/dto/pagination.dto';
-import type { PublicPropertyDto } from '../property.mapper';
+import { PublicPropertyDto } from '../property.dto';
 import { VirtualToursService, type VirtualTourDto } from '../tours/virtual-tours.service';
 import { CatalogQueryDto } from './catalog-query.dto';
 import { CatalogService, type CatalogMapPointDto } from './catalog.service';
@@ -18,6 +19,7 @@ export class CatalogController {
 
   @Get()
   @ApiOperation({ summary: 'Catálogo público con filtros, orden y paginación.' })
+  @ApiPaginatedResponse(PublicPropertyDto)
   search(@Query() query: CatalogQueryDto): Promise<Paginated<PublicPropertyDto>> {
     return this.catalog.search(query);
   }
@@ -42,11 +44,15 @@ export class CatalogController {
 
   @Get(':slug')
   @ApiOperation({ summary: 'Ficha de una propiedad publicada (por slug o id).' })
+  @ApiOkResponse({ type: PublicPropertyDto })
+  @ApiNotFoundResponse({ description: 'No existe o no está publicada.' })
   findOne(@Param('slug') slug: string): Promise<PublicPropertyDto> {
     return this.catalog.findBySlug(slug);
   }
 
   @Get(':slug/related')
+  @ApiOperation({ summary: 'Propiedades de la misma ciudad o del mismo tipo, destacadas primero.' })
+  @ApiOkResponse({ type: [PublicPropertyDto] })
   related(
     @Param('slug') slug: string,
     @Query('limit', new DefaultValuePipe(3), ParseIntPipe) limit: number,

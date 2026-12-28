@@ -77,6 +77,24 @@ describe('Acceso público a la base', () => {
     expect(Number(next.rows[0].n)).toBe(42);
   });
 
+  it('conserva todos los decimales aunque una base los muestre redondeados (Supabase)', async () => {
+    const { rows: [saved] } = await source.query(`SELECT "latitude" FROM "Property"`);
+    await source.query(`UPDATE "Property" SET "latitude" = 47.38190474506325`);
+    try {
+      for (const [origin, destination] of [[1, 0], [0, 1]]) {
+        await clear(target);
+        await source.query(`SET extra_float_digits = ${origin}`);
+        await target.query(`SET extra_float_digits = ${destination}`);
+        await copyDatabase(source, target);
+        await target.query('SET extra_float_digits = 1');
+        expect((await target.query(`SELECT "latitude"::text AS v FROM "Property"`)).rows).toEqual([{ v: '47.38190474506325' }]);
+      }
+    } finally {
+      for (const db of [source, target]) await db.query('RESET extra_float_digits');
+      await source.query(`UPDATE "Property" SET "latitude" = $1`, [saved.latitude]);
+    }
+  });
+
   it('repetirla se niega y no duplica ni borra lo que ya hay', async () => {
     await copyDatabase(source, target);
     await target.query(`UPDATE "User" SET "name" = 'Cambiado en destino'`);

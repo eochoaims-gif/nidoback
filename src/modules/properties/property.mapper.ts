@@ -1,210 +1,27 @@
-import type { PropertyEditing } from './domain/live-edit.policy';
 import { Injectable } from '@nestjs/common';
 import { whatsappNumber } from '../../common/utils/phone';
-import { MediaKind, Operation, Prisma, type PropertyStatus } from '../../generated/prisma/client';
+import { MediaKind, Operation, Prisma } from '../../generated/prisma/client';
 import { FilesService } from '../storage/files.service';
 import { PropertyStatusMachine, type StatusActor } from './domain/property-status.machine';
-import { getCompletionPercentage, getSubmissionIssues, type SubmissionIssue } from './domain/submission.policy';
-import {
-  fromOperation, fromPropertyType, splitAmenities, toPublicOperation,
-  type AmenityCode, type ListingOperationCode, type OperationCode, type PropertyTypeCode,
-} from './contract-codes';
+import { mediaLimit } from './domain/media-limits';
+import { countOf } from './domain/property-type.rules';
+import { getCompletionPercentage, getSubmissionIssues } from './domain/submission.policy';
+import { fromOperation, fromPropertyType, splitAmenities, toPublicOperation } from './contract-codes';
+import type { AdvertiserPropertyDto, MediaDto, OwnerPropertyDto, PublicPropertyDto } from './property.dto';
+import { recordInclude, toFullProperty } from './property-record';
 
 /** Ruta (relativa al prefijo de la API) para descargar un archivo privado del anuncio. */
 export const advertiserMediaPath = (propertyId: string, mediaId: string) =>
   `/advertiser/properties/${propertyId}/media/${mediaId}/file`;
 
 export const propertyInclude = {
+  ...recordInclude,
   media: { include: { file: true }, orderBy: [{ kind: 'asc' }, { position: 'asc' }] },
-  owner: { select: { phone: true, advertiser: { select: { kind: true, companyName: true } } } },
+  owner: { select: { phone: true, advertiser: { select: { kind: true, companyName: true, plan: { select: { videosPerListing: true } } } } } },
   virtualTour: { select: { id: true } },
 } satisfies Prisma.PropertyInclude;
 
 export type PropertyWithRelations = Prisma.PropertyGetPayload<{ include: typeof propertyInclude }>;
-
-export interface MediaDto {
-  id: string;
-  kind: MediaKind;
-  position: number;
-  /** null para documentos privados: se descargan con el endpoint autenticado. */
-  url: string | null;
-  originalName: string | null;
-  mimeType: string | null;
-  size: number | null;
-}
-
-/**
- * Vista pública (catálogo y ficha): `PublicPropertyDto` del contrato del frontend
- * (src/services/properties/contracts.ts) más campos adicionales que la ficha aprovecha.
- */
-export interface PublicPropertyDto {
-  id: string;
-  slug: string;
-  title: string;
-  operation: OperationCode;
-  type: PropertyTypeCode | null;
-  /** CHF; mensual si `operation` es `rent`. */
-  price: number;
-  currency: 'CHF';
-  /** Gastos accesorios mensuales (Nebenkosten). */
-  serviceCharges: number | null;
-  city: string;
-  neighborhood: string;
-  /** Ubicación aproximada (~100 m), nunca la dirección exacta. */
-  location: { latitude: number; longitude: number } | null;
-  area: number;
-  lotArea: number | null;
-  bedrooms: number;
-  bathrooms: number;
-  parking: number;
-  yearBuilt: number | null;
-  floor: number | null;
-  images: string[];
-  badge: string | null;
-  featured: boolean;
-  description: string;
-  highlights: string[];
-  amenities: AmenityCode[];
-  surroundings: string;
-  contact: { name: string; role: string; email: string; phone: string | null; whatsapp: string | null };
-  publishedAt: string | null;
-  // Adicionales (no rompen el contrato):
-  /** Operación real del anuncio (`both` = venta y alquiler). */
-  listingOperation: ListingOperationCode;
-  salePrice: number | null;
-  rentPrice: number | null;
-  halfBathrooms: number;
-  heating: string;
-  energyRating: string;
-  characteristics: string[];
-  videos: string[];
-  hasVirtualTour: boolean;
-  advertiserKind: string | null;
-}
-
-/** Archivo de un anuncio (`PropertyMediaDto` del contrato). */
-export interface PropertyMediaDto {
-  id: string;
-  kind: MediaKind;
-  /** Imágenes y videos: URL pública absoluta. Documentos: ruta autenticada relativa a la base de la API. */
-  url: string;
-  fileName: string;
-  mimeType: string;
-  size: number;
-  position: number;
-}
-
-/** Vista del anunciante: `AdvertiserPropertyDto` del contrato más estado de flujo. */
-export interface AdvertiserPropertyDto {
-  id: string;
-  status: PropertyStatus;
-  /** Motivo de administración si el anuncio está rechazado o suspendido. */
-  rejectionReason: string | null;
-  publicSlug: string | null;
-  media: PropertyMediaDto[];
-  createdAt: string;
-  updatedAt: string;
-  title: string;
-  operation: ListingOperationCode;
-  propertyType: PropertyTypeCode | null;
-  salePrice: number | null;
-  rentPrice: number | null;
-  address: {
-    street: string;
-    postalCode: string;
-    city: string;
-    neighborhood: string;
-    location: { latitude: number; longitude: number } | null;
-  };
-  area: number;
-  lotArea: number | null;
-  bedrooms: number;
-  bathrooms: number;
-  halfBathrooms: number;
-  livingRooms: number;
-  kitchens: number;
-  parking: number;
-  floor: number | null;
-  yearBuilt: number | null;
-  heating: string;
-  energyRating: string;
-  description: string;
-  characteristics: string[];
-  amenities: AmenityCode[];
-  customAmenities: string[];
-  contact: { useAccountContact: boolean; name: string; email: string; phone: string | null; whatsapp: string | null };
-  // Adicionales:
-  slug: string;
-  availableTransitions: PropertyStatus[];
-  editable: boolean;
-  /** `full`: todo; `partial`: publicado o pausado, sin los campos que exigen revisión; `none`: nada. */
-  editing: PropertyEditing;
-  completion: { percentage: number; issues: SubmissionIssue[] };
-  hasVirtualTour: boolean;
-  featured: boolean;
-  /** Fin del destacado comprado; null si no caduca o no está destacado. */
-  featuredUntil: string | null;
-  publishedAt: string | null;
-  expiresAt: string | null;
-}
-
-/** Vista del anunciante (dashboard y asistente). Compatible con `LocalProperty` del frontend. */
-export interface OwnerPropertyDto {
-  id: string;
-  slug: string;
-  status: PropertyStatus;
-  availableTransitions: PropertyStatus[];
-  editable: boolean;
-  /** `full`: todo; `partial`: publicado o pausado, sin los campos que exigen revisión; `none`: nada. */
-  editing: PropertyEditing;
-  completion: { percentage: number; issues: SubmissionIssue[] };
-  title: string;
-  operation: Operation;
-  propertyType: string | null;
-  price: number;
-  salePrice: number | null;
-  rentPrice: number | null;
-  adminFee: number | null;
-  city: string;
-  neighborhood: string;
-  address: string;
-  postalCode: string;
-  latitude: number | null;
-  longitude: number | null;
-  contactName: string;
-  contactEmail: string;
-  contactPhone: string;
-  whatsappPhone: string;
-  useRegistrationContact: boolean;
-  area: number | null;
-  lotArea: number | null;
-  bedrooms: number;
-  bathrooms: number;
-  halfBathrooms: number;
-  livingRooms: number;
-  kitchens: number;
-  parking: number;
-  floor: number | null;
-  yearBuilt: number | null;
-  heating: string;
-  energyRating: string;
-  description: string;
-  characteristics: string[];
-  amenities: string[];
-  images: MediaDto[];
-  videos: MediaDto[];
-  documents: MediaDto[];
-  hasVirtualTour: boolean;
-  featured: boolean;
-  /** Fin del destacado comprado; null si no caduca o no está destacado. */
-  featuredUntil: string | null;
-  badge: string | null;
-  moderationNote: string | null;
-  publishedAt: string | null;
-  expiresAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
 
 const round = (value: number | null, decimals = 3) =>
   value === null ? null : Math.round(value * 10 ** decimals) / 10 ** decimals;
@@ -213,7 +30,8 @@ const round = (value: number | null, decimals = 3) =>
 export class PropertyMapper {
   constructor(private readonly files: FilesService) {}
 
-  toPublic(property: PropertyWithRelations): PublicPropertyDto {
+  toPublic(row: PropertyWithRelations): PublicPropertyDto {
+    const property = toFullProperty(row);
     const urls = (kind: MediaKind) =>
       this.mediaOf(property, kind).map((media) => media.url).filter((url): url is string => url !== null);
     const latitude = round(property.latitude);
@@ -234,9 +52,9 @@ export class PropertyMapper {
       location: latitude !== null && longitude !== null ? { latitude, longitude } : null,
       area: property.area ?? 0,
       lotArea: property.lotArea,
-      bedrooms: property.bedrooms,
-      bathrooms: property.bathrooms,
-      parking: property.parking,
+      bedrooms: countOf('bedrooms', property.bedrooms, property.propertyType),
+      bathrooms: countOf('bathrooms', property.bathrooms, property.propertyType),
+      parking: countOf('parking', property.parking, property.propertyType),
       yearBuilt: property.yearBuilt,
       floor: property.floor,
       images: urls(MediaKind.image),
@@ -257,18 +75,20 @@ export class PropertyMapper {
       listingOperation: fromOperation(property.operation),
       salePrice: property.operation === Operation.arriendo ? null : property.salePrice,
       rentPrice: property.operation === Operation.venta ? null : property.rentPrice,
-      halfBathrooms: property.halfBathrooms,
+      halfBathrooms: countOf('halfBathrooms', property.halfBathrooms, property.propertyType),
       heating: property.heating,
       energyRating: property.energyRating,
       characteristics: property.characteristics,
       videos: urls(MediaKind.video),
+      videoItems: this.mediaOf(property, MediaKind.video).flatMap(({ url, title, description }) => (url === null ? [] : [{ url, title, description }])),
       hasVirtualTour: property.virtualTour !== null,
       advertiserKind: advertiser?.kind ?? null,
     };
   }
 
   /** Contrato del panel del anunciante (`AdvertiserPropertyDto`). */
-  toAdvertiser(property: PropertyWithRelations): AdvertiserPropertyDto {
+  toAdvertiser(row: PropertyWithRelations): AdvertiserPropertyDto {
+    const property = toFullProperty(row);
     const imageCount = property.media.filter((media) => media.kind === MediaKind.image).length;
     const issues = getSubmissionIssues(property, imageCount);
     const { amenities, customAmenities } = splitAmenities(property.amenities);
@@ -289,7 +109,10 @@ export class PropertyMapper {
         mimeType: media.file?.mimeType ?? '',
         size: media.file?.size ?? 0,
         position: media.position,
+        title: media.title,
+        description: media.description,
       })),
+      limits: { videos: mediaLimit(MediaKind.video, property.owner.advertiser?.plan) },
       createdAt: property.createdAt.toISOString(),
       updatedAt: property.updatedAt.toISOString(),
       title: property.title,
@@ -306,12 +129,12 @@ export class PropertyMapper {
       },
       area: property.area ?? 0,
       lotArea: property.lotArea,
-      bedrooms: property.bedrooms,
-      bathrooms: property.bathrooms,
-      halfBathrooms: property.halfBathrooms,
-      livingRooms: property.livingRooms,
-      kitchens: property.kitchens,
-      parking: property.parking,
+      bedrooms: countOf('bedrooms', property.bedrooms, property.propertyType),
+      bathrooms: countOf('bathrooms', property.bathrooms, property.propertyType),
+      halfBathrooms: countOf('halfBathrooms', property.halfBathrooms, property.propertyType),
+      livingRooms: countOf('livingRooms', property.livingRooms, property.propertyType),
+      kitchens: countOf('kitchens', property.kitchens, property.propertyType),
+      parking: countOf('parking', property.parking, property.propertyType),
       floor: property.floor,
       yearBuilt: property.yearBuilt,
       heating: property.heating,
@@ -340,7 +163,8 @@ export class PropertyMapper {
     };
   }
 
-  toOwner(property: PropertyWithRelations, actor: StatusActor = 'owner'): OwnerPropertyDto {
+  toOwner(row: PropertyWithRelations, actor: StatusActor = 'owner'): OwnerPropertyDto {
+    const property = toFullProperty(row);
     const images = this.mediaOf(property, MediaKind.image);
     const issues = getSubmissionIssues(property, images.length);
     return {
@@ -371,12 +195,12 @@ export class PropertyMapper {
       useRegistrationContact: property.useRegistrationContact,
       area: property.area,
       lotArea: property.lotArea,
-      bedrooms: property.bedrooms,
-      bathrooms: property.bathrooms,
-      halfBathrooms: property.halfBathrooms,
-      livingRooms: property.livingRooms,
-      kitchens: property.kitchens,
-      parking: property.parking,
+      bedrooms: countOf('bedrooms', property.bedrooms, property.propertyType),
+      bathrooms: countOf('bathrooms', property.bathrooms, property.propertyType),
+      halfBathrooms: countOf('halfBathrooms', property.halfBathrooms, property.propertyType),
+      livingRooms: countOf('livingRooms', property.livingRooms, property.propertyType),
+      kitchens: countOf('kitchens', property.kitchens, property.propertyType),
+      parking: countOf('parking', property.parking, property.propertyType),
       floor: property.floor,
       yearBuilt: property.yearBuilt,
       heating: property.heating,
@@ -399,7 +223,7 @@ export class PropertyMapper {
     };
   }
 
-  private mediaOf(property: PropertyWithRelations, kind: MediaKind): MediaDto[] {
+  private mediaOf(property: Pick<PropertyWithRelations, 'media'>, kind: MediaKind): MediaDto[] {
     return property.media
       .filter((media) => media.kind === kind)
       .map((media) => ({
@@ -410,6 +234,8 @@ export class PropertyMapper {
         originalName: media.file?.originalName ?? null,
         mimeType: media.file?.mimeType ?? null,
         size: media.file?.size ?? null,
+        title: media.title,
+        description: media.description,
       }));
   }
 }

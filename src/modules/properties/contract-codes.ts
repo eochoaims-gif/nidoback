@@ -18,6 +18,8 @@ export const OPERATION_CODES: readonly OperationCode[] = ['sale', 'rent'];
 export const LISTING_OPERATION_CODES: readonly ListingOperationCode[] = ['sale', 'rent', 'both'];
 /** Tipos que se pueden publicar hoy. `land`/`commercial` existen en el modelo pero no se aceptan aún. */
 export const PROPERTY_TYPE_CODES: readonly PublicPropertyTypeCode[] = ['house', 'apartment', 'loft', 'penthouse'];
+/** Todos los del modelo (respuestas). */
+export const ALL_PROPERTY_TYPE_CODES: readonly PropertyTypeCode[] = [...PROPERTY_TYPE_CODES, 'land', 'commercial'];
 export const PROPERTY_SORT_CODES: readonly PropertySortCode[] = ['relevance', 'newest', 'price_asc', 'price_desc', 'area_desc'];
 
 export const AMENITY_CODES = [

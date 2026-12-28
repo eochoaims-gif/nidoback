@@ -54,7 +54,8 @@ async function fingerprint(db: Client, table: string): Promise<string> {
  * Se niega si el destino ya tiene datos.
  */
 export async function copyDatabase(source: Client, target: Client): Promise<CopiedTable[]> {
-  for (const db of [source, target]) await db.query(`SET TIME ZONE 'UTC'`);
+  // Mismo formato de texto en las dos: fechas en UTC y decimales completos (Supabase los redondea a 15 cifras).
+  for (const db of [source, target]) await db.query(`SET TIME ZONE 'UTC'; SET extra_float_digits = 1`);
   await source.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   await target.query('BEGIN');
   try {

@@ -15,6 +15,9 @@ export const QueryBoolean = () =>
 
 export const Trim = () => Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value));
 
+/** Recorta los espacios; un texto vacío equivale a quitarlo. */
+export const TrimToNull = () => Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value));
+
 /** Solo "true" o "false": cualquier otro valor se deja igual para que `@IsBoolean()` lo rechace. */
 export const StrictQueryBoolean = () =>
   Transform(({ value }: { value: unknown }) => (value === 'true' ? true : value === 'false' ? false : value));

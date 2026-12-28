@@ -48,22 +48,22 @@ model User {
   /// Teléfono opcional en formato E.164 (+41791234567). Se usa como contacto de los anuncios con «usar datos de la cuenta».
   phone               String?
   /// Bloqueo por un administrador: no puede iniciar sesión ni renovar la sesión.
-  blockedAt           DateTime?
+  blockedAt           DateTime?      @db.Timestamptz(3)
   blockedReason       String?
   /// Se incrementa al cambiar o restablecer la contraseña: invalida al instante los access tokens emitidos antes.
   tokenVersion        Int            @default(0)
   /// Intentos fallidos de inicio de sesión seguidos (se reinicia al acertar).
   failedLoginCount    Int            @default(0)
   /// Bloqueo temporal de la cuenta tras demasiados intentos fallidos.
-  lockedUntil         DateTime?
+  lockedUntil         DateTime?      @db.Timestamptz(3)
   /// Última vez que se le mostraron sus notificaciones: el resumen «desde su última visita» cuenta las posteriores.
-  notificationsSeenAt DateTime?
+  notificationsSeenAt DateTime?      @db.Timestamptz(3)
   /// null = no ha demostrado que la dirección es suya: no se le envían avisos por correo.
-  emailVerifiedAt     DateTime?
+  emailVerifiedAt     DateTime?      @db.Timestamptz(3)
   /// Categorías de avisos que no quiere recibir por correo (`EMAIL_CATEGORIES`).
   emailOptOut         String[]       @default([])
-  createdAt           DateTime       @default(now())
-  updatedAt           DateTime       @updatedAt
+  createdAt           DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @db.Timestamptz(3)
 
   refreshTokens           RefreshToken[]
   passwordResetTokens     PasswordResetToken[]
@@ -76,6 +76,7 @@ model User {
   files                   StoredFile[]
   termsAcceptances        TermsAcceptance[]
   propertyStatusHistories PropertyStatusHistory[]
+  moderationLogs          PropertyModerationLog[]
   propertyReports         PropertyReport[]
   orders                  Order[]
   reportedCases           PropertyReportCase[]    @relation("ReportedOwner")
@@ -89,7 +90,7 @@ model TermsAcceptance {
   /// Versión de los textos mostrados: su fecha (`LEGAL_UPDATED_AT` del frontend, AAAA-MM-DD).
   version    String
   /// Hora del servidor.
-  acceptedAt DateTime @default(now())
+  acceptedAt DateTime @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -102,12 +103,12 @@ model PasswordResetToken {
   id          String    @id @default(uuid())
   userId      String
   tokenHash   String    @unique
-  expiresAt   DateTime
-  usedAt      DateTime?
+  expiresAt   DateTime  @db.Timestamptz(3)
+  usedAt      DateTime? @db.Timestamptz(3)
   requestedIp String?
   /// Se envió al correo de la cuenta: usarlo demuestra que la dirección es suya. Una invitación la entrega un administrador.
   emailed     Boolean   @default(false)
-  createdAt   DateTime  @default(now())
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -123,12 +124,12 @@ model RefreshToken {
   userId       String
   tokenHash    String    @unique
   familyId     String
-  expiresAt    DateTime
-  revokedAt    DateTime?
+  expiresAt    DateTime  @db.Timestamptz(3)
+  revokedAt    DateTime? @db.Timestamptz(3)
   replacedById String?
   userAgent    String?
   ip           String?
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -151,7 +152,7 @@ model StoredFile {
   originalName String
   mimeType     String
   size         Int
-  createdAt    DateTime       @default(now())
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
 
   owner                User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   propertyMedia        PropertyMedia?
@@ -200,12 +201,12 @@ model AdvertiserProfile {
   representativeRole  String             @default("")
   acceptedDeclaration Boolean            @default(false)
   verificationStatus  VerificationStatus @default(not_started)
-  submittedAt         DateTime?
+  submittedAt         DateTime?          @db.Timestamptz(3)
   feedback            String             @default("")
   planId              String?
-  planSelectedAt      DateTime?
-  createdAt           DateTime           @default(now())
-  updatedAt           DateTime           @updatedAt
+  planSelectedAt      DateTime?          @db.Timestamptz(3)
+  createdAt           DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime           @updatedAt @db.Timestamptz(3)
 
   user      User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
   plan      Plan?                     @relation(fields: [planId], references: [id])
@@ -220,7 +221,7 @@ model VerificationDocument {
   profileId String
   kind      DocumentKind
   fileId    String       @unique
-  createdAt DateTime     @default(now())
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
 
   profile AdvertiserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
   file    StoredFile        @relation(fields: [fileId], references: [id], onDelete: Cascade)
@@ -234,7 +235,7 @@ model VerificationHistoryItem {
   status    VerificationStatus
   /// VerificationNoteCode: submitted | approved | changes_requested | rejected | suspended
   note      String
-  createdAt DateTime           @default(now())
+  createdAt DateTime           @default(now()) @db.Timestamptz(3)
 
   profile AdvertiserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
@@ -255,6 +256,8 @@ model Plan {
   /// Precio anual en CHF (solo planes mensuales). null = no se ofrece facturación anual.
   yearlyPriceCHF    Int?
   maxActiveListings Int
+  /// Máximo de vídeos por anuncio. null = el general de la plataforma.
+  videosPerListing  Int?
   mode              PlanMode
   durationDays      Int?
   featured          Boolean  @default(false)
@@ -266,7 +269,7 @@ model Plan {
   /// Textos por idioma { es: {name, description, features[]}, en?, "de-CH"?, fr? }.
   /// null = el frontend usa sus claves de traducción (PricingPlans.<id>.*); obligatorio en planes creados por el admin.
   content           Json?
-  updatedAt         DateTime @updatedAt
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
 
   advertisers AdvertiserProfile[]
 }
@@ -300,6 +303,8 @@ enum PropertyType {
   comercial
 }
 
+/// Datos del anuncio para listados, buscador y tarjetas. Lo demás está en tablas 1:1 (`PropertyDetail`,
+/// `PropertyContact`): se unen y se reparten solo en src/modules/properties/property-record.ts.
 model Property {
   id      String         @id @default(uuid())
   slug    String         @unique
@@ -322,60 +327,96 @@ model Property {
   latitude     Float?
   longitude    Float?
 
+  area      Int?
+  lotArea   Int?
+  /// null = sin indicar o no aplica al tipo de inmueble (domain/property-type.rules.ts).
+  bedrooms  Int?
+  bathrooms Int?
+  parking   Int?
+  /// Aquí y no en `PropertyDetail` porque el buscador filtra por ellas.
+  amenities String[]
+
+  badge         String?
+  featured      Boolean   @default(false)
+  /// Fin del destacado comprado. null = sin fecha de fin (lo puso administración) o no destacado.
+  featuredUntil DateTime? @db.Timestamptz(3)
+
+  publishedAt DateTime? @db.Timestamptz(3)
+  expiresAt   DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  /// También cambia al editar `detail` o `contact`: detecta ediciones simultáneas.
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  owner          User                    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  detail         PropertyDetail?
+  contact        PropertyContact?
+  moderationLogs PropertyModerationLog[]
+  media          PropertyMedia[]
+  favorites      Favorite[]
+  virtualTour    VirtualTour?
+  history        PropertyStatusHistory[]
+  dailyStats     PropertyDailyStat[]
+  reportCases    PropertyReportCase[]
+  orders         Order[]
+
+  @@index([status, operation, city])
+  @@index([status, propertyType])
+  @@index([status, updatedAt])
+  @@index([status, createdAt])
+  @@index([ownerId, status])
+  @@index([latitude, longitude])
+  @@index([expiresAt])
+  @@index([featuredUntil])
+}
+
+/// Textos y características secundarias de un anuncio: solo se leen en la ficha y al editar.
+model PropertyDetail {
+  propertyId      String   @id
+  description     String   @default("")
+  surroundings    String   @default("")
+  characteristics String[]
+  highlights      String[]
+  heating         String   @default("")
+  energyRating    String   @default("")
+  halfBathrooms   Int?
+  livingRooms     Int?
+  kitchens        Int?
+  yearBuilt       Int?
+  floor           Int?
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+/// Contacto que se muestra en el anuncio.
+model PropertyContact {
+  propertyId             String  @id
   contactName            String  @default("")
   contactEmail           String  @default("")
   contactPhone           String  @default("")
   whatsappPhone          String  @default("")
   useRegistrationContact Boolean @default(false)
 
-  area          Int?
-  lotArea       Int?
-  bedrooms      Int    @default(0)
-  bathrooms     Int    @default(0)
-  halfBathrooms Int    @default(0)
-  livingRooms   Int    @default(1)
-  kitchens      Int    @default(1)
-  parking       Int    @default(0)
-  floor         Int?
-  yearBuilt     Int?
-  heating       String @default("")
-  energyRating  String @default("")
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
 
-  description     String    @default("")
-  characteristics String[]
-  amenities       String[]
-  highlights      String[]
-  surroundings    String    @default("")
-  badge           String?
-  featured        Boolean   @default(false)
-  /// Fin del destacado comprado. null = sin fecha de fin (lo puso administración) o no destacado.
-  featuredUntil   DateTime?
+/// Paso de un anuncio por moderación y observación que VE EL ANUNCIANTE en cada uno; la vigente es la última.
+/// `PropertyStatusHistory` es la auditoría interna (todos los cambios) y puede tener notas solo para administración.
+/// No se edita ni se borra desde la API.
+model PropertyModerationLog {
+  id         String         @id @default(uuid())
+  propertyId String
+  /// Estado en el que queda el anuncio.
+  status     PropertyStatus
+  note       String?
+  /// null = lo envió el anunciante o la cuenta de administración ya no existe.
+  reviewerId String?
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
 
-  /// Última observación de moderación (rechazo, cambios solicitados o suspensión).
-  moderationNote String?
-  publishedAt    DateTime?
-  expiresAt      DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  reviewer User?    @relation(fields: [reviewerId], references: [id], onDelete: SetNull)
 
-  owner       User                    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  media       PropertyMedia[]
-  favorites   Favorite[]
-  virtualTour VirtualTour?
-  history     PropertyStatusHistory[]
-  dailyStats  PropertyDailyStat[]
-  reportCases PropertyReportCase[]
-  orders      Order[]
-
-  @@index([status, operation])
-  @@index([status, updatedAt])
-  @@index([status, createdAt])
-  @@index([expiresAt])
-  @@index([featuredUntil])
-  @@index([postalCode])
-  @@index([ownerId, status])
-  @@index([city])
-  @@index([latitude, longitude])
+  @@index([propertyId, createdAt])
+  @@index([reviewerId])
 }
 
 /// Historial de estados de un anuncio (auditoría): se escribe en la misma transacción que el cambio.
@@ -394,7 +435,7 @@ model PropertyStatusHistory {
   bulkId     String?
   /// Solo en `edited`: PropertyFieldChange[] (src/modules/properties/domain/live-edit.policy.ts).
   changes    Json?
-  createdAt  DateTime        @default(now())
+  createdAt  DateTime        @default(now()) @db.Timestamptz(3)
 
   property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   actor    User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
@@ -418,7 +459,10 @@ model PropertyMedia {
   position    Int       @default(0)
   fileId      String?   @unique
   externalUrl String?
-  createdAt   DateTime  @default(now())
+  /// Solo vídeos: texto opcional del anunciante.
+  title       String?
+  description String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
   property Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   file     StoredFile? @relation(fields: [fileId], references: [id], onDelete: Cascade)
@@ -429,7 +473,7 @@ model PropertyMedia {
 model Favorite {
   userId     String
   propertyId String
-  createdAt  DateTime @default(now())
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
@@ -479,8 +523,8 @@ model VirtualTour {
   startSceneId String
   floors       Json
   scenes       Json
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
   property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 }
@@ -518,12 +562,12 @@ model Notification {
   propertyId String?
   /// Evento de dominio (OutboxEvent) que la originó: con `userId`, impide duplicados si el evento se reprocesa.
   eventId    String?
-  readAt     DateTime?
-  archivedAt DateTime?
-  deletedAt  DateTime?
+  readAt     DateTime?        @db.Timestamptz(3)
+  archivedAt DateTime?        @db.Timestamptz(3)
+  deletedAt  DateTime?        @db.Timestamptz(3)
   /// Aviso que ya no requiere acción (p. ej. otro administrador ya revisó el anuncio).
-  resolvedAt DateTime?
-  createdAt  DateTime         @default(now())
+  resolvedAt DateTime?        @db.Timestamptz(3)
+  createdAt  DateTime         @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -540,16 +584,16 @@ model OutboxEvent {
   payload     Json
   /// Evita encolar dos veces el mismo hecho (p. ej. el aviso de caducidad de una publicación).
   dedupeKey   String?   @unique
-  occurredAt  DateTime  @default(now())
+  occurredAt  DateTime  @default(now()) @db.Timestamptz(3)
   /// Momento a partir del cual puede (re)intentarse.
-  availableAt DateTime  @default(now())
+  availableAt DateTime  @default(now()) @db.Timestamptz(3)
   /// Reclamado por una instancia hasta esta fecha (varias instancias no lo procesan a la vez).
-  lockedUntil DateTime?
+  lockedUntil DateTime? @db.Timestamptz(3)
   attempts    Int       @default(0)
   lastError   String?
-  processedAt DateTime?
+  processedAt DateTime? @db.Timestamptz(3)
   /// Agotó los reintentos (dead letter): requiere revisión manual.
-  failedAt    DateTime?
+  failedAt    DateTime? @db.Timestamptz(3)
 
   @@index([processedAt, failedAt, availableAt])
 }
@@ -583,12 +627,12 @@ model EmailJob {
   driver      String
   status      EmailJobStatus @default(pending)
   attempts    Int            @default(0)
-  availableAt DateTime       @default(now())
-  lockedUntil DateTime?
-  expiresAt   DateTime
+  availableAt DateTime       @default(now()) @db.Timestamptz(3)
+  lockedUntil DateTime?      @db.Timestamptz(3)
+  expiresAt   DateTime       @db.Timestamptz(3)
   lastError   String?
-  sentAt      DateTime?
-  createdAt   DateTime       @default(now())
+  sentAt      DateTime?      @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -625,9 +669,9 @@ model PropertyReportCase {
   /// Id del anuncio mientras está abierto y null al resolverlo: garantiza un solo caso abierto por anuncio.
   openKey        String?          @unique
   reportCount    Int              @default(0)
-  openedAt       DateTime         @default(now())
-  lastReportAt   DateTime         @default(now())
-  resolvedAt     DateTime?
+  openedAt       DateTime         @default(now()) @db.Timestamptz(3)
+  lastReportAt   DateTime         @default(now()) @db.Timestamptz(3)
+  resolvedAt     DateTime?        @db.Timestamptz(3)
   resolvedById   String?
   /// Nota interna de administración; nunca se muestra al anunciante ni a quien denunció.
   resolutionNote String?
@@ -650,7 +694,7 @@ model PropertyReport {
   reporterId String?
   reason     ReportReason
   details    String       @default("")
-  createdAt  DateTime     @default(now())
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
 
   case     PropertyReportCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
   reporter User?              @relation(fields: [reporterId], references: [id], onDelete: SetNull)
@@ -667,8 +711,8 @@ model PushSubscription {
   p256dh     String
   auth       String
   userAgent  String?
-  createdAt  DateTime  @default(now())
-  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  lastUsedAt DateTime? @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -690,7 +734,7 @@ model SecurityAuditLog {
   ip        String?
   path      String?
   detail    String?
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([createdAt])
   @@index([event, createdAt])
@@ -732,8 +776,8 @@ model Service {
   sortOrder       Int              @default(0)
   /// { es: { name, description }, en?, "de-CH"?, fr? }
   content         Json
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
 
   orders Order[]
 }
@@ -758,16 +802,16 @@ model Order {
   providerReference String?
   checkoutUrl       String?
   /// Límite para pagar.
-  expiresAt         DateTime
-  paidAt            DateTime?
-  refundedAt        DateTime?
+  expiresAt         DateTime    @db.Timestamptz(3)
+  paidAt            DateTime?   @db.Timestamptz(3)
+  refundedAt        DateTime?   @db.Timestamptz(3)
   /// Periodo en que se aplica el servicio. null = no aplicado.
-  effectStartsAt    DateTime?
-  effectEndsAt      DateTime?
+  effectStartsAt    DateTime?   @db.Timestamptz(3)
+  effectEndsAt      DateTime?   @db.Timestamptz(3)
   /// OrderIssue (src/modules/orders/orders.dto.ts): requiere atención de administración.
   issue             String?
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @updatedAt
+  createdAt         DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime    @updatedAt @db.Timestamptz(3)
 
   user     User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   service  Service        @relation(fields: [serviceId], references: [id], onDelete: Restrict)
@@ -810,7 +854,7 @@ model PaymentEvent {
   amountRappen    Int?
   /// Veces que el proveedor lo volvió a enviar.
   repeats         Int                @default(0)
-  receivedAt      DateTime           @default(now())
+  receivedAt      DateTime           @default(now()) @db.Timestamptz(3)
 
   order Order? @relation(fields: [orderId], references: [id], onDelete: Cascade)
 

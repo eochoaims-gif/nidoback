@@ -816,7 +816,41 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "pageSize",
+                    "totalPages"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublicPropertyDto"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    },
+                    "totalPages": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "summary": "Catálogo público con filtros, orden y paginación.",
@@ -1078,10 +1112,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/PublicPropertyDto"
                 }
               }
             }
+          },
+          "404": {
+            "description": "No existe o no está publicada."
           }
         },
         "summary": "Ficha de una propiedad publicada (por slug o id).",
@@ -1119,13 +1156,14 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object"
+                    "$ref": "#/components/schemas/PublicPropertyDto"
                   }
                 }
               }
             }
           }
         },
+        "summary": "Propiedades de la misma ciudad o del mismo tipo, destacadas primero.",
         "tags": [
           "catalog"
         ]
@@ -1237,7 +1275,41 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "pageSize",
+                    "totalPages"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdvertiserPropertyDto"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    },
+                    "totalPages": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1245,6 +1317,7 @@
             "bearer": []
           }
         ],
+        "summary": "Anuncios propios, con filtros por estado y texto.",
         "tags": [
           "advertiser-properties"
         ]
@@ -1268,10 +1341,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdvertiserPropertyDto"
                 }
               }
             }
+          },
+          "422": {
+            "description": "`field_not_applicable`: `details.fields` no se admiten en ese tipo de inmueble (p. ej. habitaciones en un terreno)."
           }
         },
         "security": [
@@ -1331,10 +1407,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdvertiserPropertyDto"
                 }
               }
             }
+          },
+          "404": {
+            "description": "No existe o es de otra cuenta."
           }
         },
         "security": [
@@ -1342,6 +1421,7 @@
             "bearer": []
           }
         ],
+        "summary": "Anuncio propio completo.",
         "tags": [
           "advertiser-properties"
         ]
@@ -1374,10 +1454,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdvertiserPropertyDto"
                 }
               }
             }
+          },
+          "409": {
+            "description": "`review_required` (`details.fields`), `property_not_editable` o `stale_property`."
+          },
+          "422": {
+            "description": "`field_not_applicable`: `details.fields` no se admiten en ese tipo de inmueble (p. ej. habitaciones en un terreno)."
           }
         },
         "security": [
@@ -1418,10 +1504,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdvertiserPropertyDto"
                 }
               }
             }
+          },
+          "409": {
+            "description": "`review_required` (`details.fields`), `property_not_editable` o `stale_property`."
+          },
+          "422": {
+            "description": "`field_not_applicable`: `details.fields` no se admiten en ese tipo de inmueble (p. ej. habitaciones en un terreno)."
           }
         },
         "security": [
@@ -1480,7 +1572,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdvertiserPropertyDto"
                 }
               }
             }
@@ -1491,6 +1583,7 @@
             "bearer": []
           }
         ],
+        "summary": "Copia el anuncio y sus archivos como borrador.",
         "tags": [
           "advertiser-properties"
         ]
@@ -1525,10 +1618,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdvertiserPropertyDto"
                 }
               }
             }
+          },
+          "409": {
+            "description": "`invalid_status_transition` o `property_expired`."
+          },
+          "422": {
+            "description": "`property_incomplete`: `details.issues` indica lo que falta según el tipo de inmueble."
           }
         },
         "security": [
@@ -1558,7 +1657,6 @@
             "name": "kind",
             "required": false,
             "in": "query",
-            "description": "Tipo de archivo (también se admite `?kind=`).",
             "schema": {
               "type": "string",
               "enum": [
@@ -1584,6 +1682,16 @@
                       "document"
                     ]
                   },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": "Solo vídeos."
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "Solo vídeos."
+                  },
                   "file": {
                     "type": "string",
                     "format": "binary"
@@ -1602,10 +1710,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/PropertyMediaDto"
                 }
               }
             }
+          },
+          "422": {
+            "description": "`media_limit_reached` o `media_text_not_supported`."
           }
         },
         "security": [
@@ -1694,7 +1805,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/PropertyMediaDto"
                 }
               }
             }
@@ -1742,11 +1853,109 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object"
+                    "$ref": "#/components/schemas/PropertyMediaDto"
                   }
                 }
               }
             }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ordena los archivos de un tipo.",
+        "tags": [
+          "advertiser-properties"
+        ]
+      }
+    },
+    "/api/v1/advertiser/properties/{id}/media/{mediaId}": {
+      "patch": {
+        "operationId": "MyPropertiesController_updateVideoText",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mediaId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoTextDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyMediaDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`property_not_found` o `media_not_found`."
+          },
+          "409": {
+            "description": "`review_required` (`details.fields`), `property_not_editable` o `stale_property`."
+          },
+          "422": {
+            "description": "`media_text_not_supported`: el archivo no es un vídeo."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cambia el título y la descripción de un vídeo. Lo que no se envía no cambia.",
+        "tags": [
+          "advertiser-properties"
+        ]
+      },
+      "delete": {
+        "operationId": "MyPropertiesController_removeMedia",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mediaId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
           }
         },
         "security": [
@@ -1791,42 +2000,6 @@
           }
         ],
         "summary": "Descarga un archivo del anuncio (incluidos documentos privados).",
-        "tags": [
-          "advertiser-properties"
-        ]
-      }
-    },
-    "/api/v1/advertiser/properties/{id}/media/{mediaId}": {
-      "delete": {
-        "operationId": "MyPropertiesController_removeMedia",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "mediaId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
         "tags": [
           "advertiser-properties"
         ]
@@ -2288,7 +2461,41 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "pageSize",
+                    "totalPages"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminPropertyListItemDto"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    },
+                    "totalPages": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2312,7 +2519,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminPropertyStatsDto"
                 }
               }
             }
@@ -2349,7 +2556,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/BulkPreviewResultDto"
                 }
               }
             }
@@ -2386,7 +2593,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/BulkResultDto"
                 }
               }
             }
@@ -2422,10 +2629,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminPropertyDto"
                 }
               }
             }
+          },
+          "404": {
+            "description": "`property_not_found`."
           }
         },
         "security": [
@@ -2433,6 +2643,7 @@
             "bearer": []
           }
         ],
+        "summary": "Anuncio completo con los datos de su anunciante.",
         "tags": [
           "admin"
         ]
@@ -2496,7 +2707,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object"
+                    "$ref": "#/components/schemas/PropertyHistoryItemDto"
                   }
                 }
               }
@@ -2543,10 +2754,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminPropertyDto"
                 }
               }
             }
+          },
+          "409": {
+            "description": "`stale_property` o `invalid_status_transition`."
           }
         },
         "security": [
@@ -2589,10 +2803,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminPropertyDto"
                 }
               }
             }
+          },
+          "409": {
+            "description": "`stale_property`, `invalid_status_transition` u `owner_not_active`."
           }
         },
         "security": [
@@ -2635,7 +2852,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminPropertyDto"
                 }
               }
             }
@@ -6274,6 +6491,11 @@
           "maxActiveListings": {
             "type": "number"
           },
+          "videosPerListing": {
+            "type": "number",
+            "nullable": true,
+            "description": "Vídeos por anuncio. `null` = el máximo general (3); `0` = sin vídeos. Bajarlo no borra los que ya hay."
+          },
           "mode": {
             "enum": [
               "one_time",
@@ -6321,6 +6543,7 @@
           "priceCHF",
           "yearlyPriceCHF",
           "maxActiveListings",
+          "videosPerListing",
           "mode",
           "durationDays",
           "featured",
@@ -6355,6 +6578,13 @@
             "type": "number",
             "minimum": 1,
             "maximum": 10000
+          },
+          "videosPerListing": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 50,
+            "description": "Vídeos por anuncio. `null` = el máximo general (3); `0` = sin vídeos. Bajarlo no borra los que ya hay."
           },
           "mode": {
             "enum": [
@@ -6416,6 +6646,13 @@
             "minimum": 1,
             "maximum": 10000
           },
+          "videosPerListing": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 50,
+            "description": "Vídeos por anuncio. `null` = el máximo general (3); `0` = sin vídeos. Bajarlo no borra los que ya hay."
+          },
           "mode": {
             "enum": [
               "one_time",
@@ -6465,9 +6702,741 @@
           }
         }
       },
+      "GeoLocationDto": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude"
+        ]
+      },
+      "PublicContactDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "description": "Empresa del anunciante; \"\" si no tiene."
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "whatsapp": {
+            "type": "string",
+            "nullable": true,
+            "description": "Número internacional, listo para enlazar."
+          }
+        },
+        "required": [
+          "name",
+          "role",
+          "email",
+          "phone",
+          "whatsapp"
+        ]
+      },
+      "PublicVideoDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "description"
+        ]
+      },
+      "PublicPropertyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "sale",
+              "rent"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "nullable": true,
+            "enum": [
+              "house",
+              "apartment",
+              "loft",
+              "penthouse",
+              "land",
+              "commercial"
+            ],
+            "type": "string"
+          },
+          "price": {
+            "type": "number",
+            "description": "CHF; mensual si `operation` es `rent`."
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "CHF"
+            ]
+          },
+          "serviceCharges": {
+            "type": "number",
+            "nullable": true,
+            "description": "Gastos accesorios mensuales (Nebenkosten)."
+          },
+          "city": {
+            "type": "string"
+          },
+          "neighborhood": {
+            "type": "string"
+          },
+          "location": {
+            "nullable": true,
+            "description": "Ubicación aproximada (~100 m), nunca la dirección exacta.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GeoLocationDto"
+              }
+            ]
+          },
+          "area": {
+            "type": "number"
+          },
+          "lotArea": {
+            "type": "number",
+            "nullable": true
+          },
+          "bedrooms": {
+            "type": "number",
+            "description": "0 si no aplica al tipo de inmueble."
+          },
+          "bathrooms": {
+            "type": "number",
+            "description": "0 si no aplica al tipo de inmueble."
+          },
+          "parking": {
+            "type": "number",
+            "description": "0 si no aplica al tipo de inmueble."
+          },
+          "yearBuilt": {
+            "type": "number",
+            "nullable": true
+          },
+          "floor": {
+            "type": "number",
+            "nullable": true
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "badge": {
+            "type": "string",
+            "nullable": true
+          },
+          "featured": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "highlights": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "amenities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "balcony",
+                "terrace",
+                "garden",
+                "pool",
+                "gym",
+                "security",
+                "elevator",
+                "office",
+                "coworking",
+                "parking",
+                "storage",
+                "laundry",
+                "ac"
+              ]
+            }
+          },
+          "surroundings": {
+            "type": "string"
+          },
+          "contact": {
+            "$ref": "#/components/schemas/PublicContactDto"
+          },
+          "publishedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "listingOperation": {
+            "enum": [
+              "sale",
+              "rent",
+              "both"
+            ],
+            "type": "string",
+            "description": "Operación real del anuncio (`both` = venta y alquiler)."
+          },
+          "salePrice": {
+            "type": "number",
+            "nullable": true
+          },
+          "rentPrice": {
+            "type": "number",
+            "nullable": true
+          },
+          "halfBathrooms": {
+            "type": "number"
+          },
+          "heating": {
+            "type": "string"
+          },
+          "energyRating": {
+            "type": "string"
+          },
+          "characteristics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "videos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "videoItems": {
+            "description": "Los mismos vídeos que `videos`, en el mismo orden, con su texto.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicVideoDto"
+            }
+          },
+          "hasVirtualTour": {
+            "type": "boolean"
+          },
+          "advertiserKind": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "operation",
+          "type",
+          "price",
+          "currency",
+          "serviceCharges",
+          "city",
+          "neighborhood",
+          "location",
+          "area",
+          "lotArea",
+          "bedrooms",
+          "bathrooms",
+          "parking",
+          "yearBuilt",
+          "floor",
+          "images",
+          "badge",
+          "featured",
+          "description",
+          "highlights",
+          "amenities",
+          "surroundings",
+          "contact",
+          "publishedAt",
+          "listingOperation",
+          "salePrice",
+          "rentPrice",
+          "halfBathrooms",
+          "heating",
+          "energyRating",
+          "characteristics",
+          "videos",
+          "videoItems",
+          "hasVirtualTour",
+          "advertiserKind"
+        ]
+      },
       "Object": {
         "type": "object",
         "properties": {}
+      },
+      "PropertyStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "in_review",
+          "published",
+          "paused",
+          "suspended",
+          "rejected",
+          "sold",
+          "rented",
+          "expired"
+        ]
+      },
+      "MediaKind": {
+        "type": "string",
+        "enum": [
+          "image",
+          "video",
+          "document"
+        ]
+      },
+      "PropertyMediaDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MediaKind"
+              }
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Imágenes y videos: URL pública absoluta. Documentos: ruta autenticada relativa a la base de la API."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          },
+          "position": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "description": "Solo vídeos."
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "description": "Solo vídeos."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "url",
+          "fileName",
+          "mimeType",
+          "size",
+          "position",
+          "title",
+          "description"
+        ]
+      },
+      "ListingLimitsDto": {
+        "type": "object",
+        "properties": {
+          "videos": {
+            "type": "number",
+            "description": "Máximo de vídeos de este anuncio según el plan actual. Puede ser menor que los que ya tiene."
+          }
+        },
+        "required": [
+          "videos"
+        ]
+      },
+      "AdvertiserAddressResponseDto": {
+        "type": "object",
+        "properties": {
+          "street": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "neighborhood": {
+            "type": "string"
+          },
+          "location": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GeoLocationDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "street",
+          "postalCode",
+          "city",
+          "neighborhood",
+          "location"
+        ]
+      },
+      "AdvertiserContactResponseDto": {
+        "type": "object",
+        "properties": {
+          "useAccountContact": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "whatsapp": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "useAccountContact",
+          "name",
+          "email",
+          "phone",
+          "whatsapp"
+        ]
+      },
+      "CompletionDto": {
+        "type": "object",
+        "properties": {
+          "percentage": {
+            "type": "number"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "propertyType",
+                "title",
+                "salePrice",
+                "rentPrice",
+                "contactName",
+                "contactEmail",
+                "area",
+                "lotArea",
+                "yearBuilt",
+                "description",
+                "address",
+                "city",
+                "mapPoint",
+                "images"
+              ]
+            },
+            "description": "Lo que falta para enviar a revisión."
+          }
+        },
+        "required": [
+          "percentage",
+          "issues"
+        ]
+      },
+      "AdvertiserPropertyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PropertyStatus"
+              }
+            ]
+          },
+          "rejectionReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motivo de administración si el anuncio está rechazado o suspendido."
+          },
+          "publicSlug": {
+            "type": "string",
+            "nullable": true
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyMediaDto"
+            }
+          },
+          "limits": {
+            "$ref": "#/components/schemas/ListingLimitsDto"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "sale",
+              "rent",
+              "both"
+            ],
+            "type": "string"
+          },
+          "propertyType": {
+            "nullable": true,
+            "enum": [
+              "house",
+              "apartment",
+              "loft",
+              "penthouse",
+              "land",
+              "commercial"
+            ],
+            "type": "string"
+          },
+          "salePrice": {
+            "type": "number",
+            "nullable": true
+          },
+          "rentPrice": {
+            "type": "number",
+            "nullable": true
+          },
+          "address": {
+            "$ref": "#/components/schemas/AdvertiserAddressResponseDto"
+          },
+          "area": {
+            "type": "number"
+          },
+          "lotArea": {
+            "type": "number",
+            "nullable": true
+          },
+          "bedrooms": {
+            "type": "number",
+            "description": "0 si no aplica al tipo de inmueble."
+          },
+          "bathrooms": {
+            "type": "number",
+            "description": "0 si no aplica al tipo de inmueble."
+          },
+          "halfBathrooms": {
+            "type": "number"
+          },
+          "livingRooms": {
+            "type": "number"
+          },
+          "kitchens": {
+            "type": "number"
+          },
+          "parking": {
+            "type": "number",
+            "description": "0 si no aplica al tipo de inmueble."
+          },
+          "floor": {
+            "type": "number",
+            "nullable": true
+          },
+          "yearBuilt": {
+            "type": "number",
+            "nullable": true
+          },
+          "heating": {
+            "type": "string"
+          },
+          "energyRating": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "characteristics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "amenities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "balcony",
+                "terrace",
+                "garden",
+                "pool",
+                "gym",
+                "security",
+                "elevator",
+                "office",
+                "coworking",
+                "parking",
+                "storage",
+                "laundry",
+                "ac"
+              ]
+            }
+          },
+          "customAmenities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contact": {
+            "$ref": "#/components/schemas/AdvertiserContactResponseDto"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "availableTransitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyStatus"
+            }
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "editing": {
+            "enum": [
+              "full",
+              "partial",
+              "none"
+            ],
+            "type": "string",
+            "description": "`full`: todo; `partial`: publicado o pausado, sin los campos que exigen revisión; `none`: nada."
+          },
+          "completion": {
+            "$ref": "#/components/schemas/CompletionDto"
+          },
+          "hasVirtualTour": {
+            "type": "boolean"
+          },
+          "featured": {
+            "type": "boolean"
+          },
+          "featuredUntil": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fin del destacado comprado; null si no caduca o no está destacado.",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "rejectionReason",
+          "publicSlug",
+          "media",
+          "limits",
+          "createdAt",
+          "updatedAt",
+          "title",
+          "operation",
+          "propertyType",
+          "salePrice",
+          "rentPrice",
+          "address",
+          "area",
+          "lotArea",
+          "bedrooms",
+          "bathrooms",
+          "halfBathrooms",
+          "livingRooms",
+          "kitchens",
+          "parking",
+          "floor",
+          "yearBuilt",
+          "heating",
+          "energyRating",
+          "description",
+          "characteristics",
+          "amenities",
+          "customAmenities",
+          "contact",
+          "slug",
+          "availableTransitions",
+          "editable",
+          "editing",
+          "completion",
+          "hasVirtualTour",
+          "featured",
+          "featuredUntil",
+          "publishedAt",
+          "expiresAt"
+        ]
       },
       "GeoPointDto": {
         "type": "object",
@@ -6599,53 +7568,69 @@
           },
           "bedrooms": {
             "type": "number",
+            "nullable": true,
             "minimum": 0,
-            "maximum": 100
+            "maximum": 100,
+            "description": "Depende del tipo de inmueble: si no aplica, 422 field_not_applicable. `0`, `null` o vacío = sin dato."
           },
           "bathrooms": {
             "type": "number",
+            "nullable": true,
             "minimum": 0,
-            "maximum": 100
+            "maximum": 100,
+            "description": "Depende del tipo de inmueble: si no aplica, 422 field_not_applicable. `0`, `null` o vacío = sin dato."
           },
           "halfBathrooms": {
             "type": "number",
+            "nullable": true,
             "minimum": 0,
-            "maximum": 100
+            "maximum": 100,
+            "description": "Depende del tipo de inmueble: si no aplica, 422 field_not_applicable. `0`, `null` o vacío = sin dato."
           },
           "livingRooms": {
             "type": "number",
+            "nullable": true,
             "minimum": 0,
-            "maximum": 100
+            "maximum": 100,
+            "description": "Depende del tipo de inmueble: si no aplica, 422 field_not_applicable. `0`, `null` o vacío = sin dato."
           },
           "kitchens": {
             "type": "number",
+            "nullable": true,
             "minimum": 0,
-            "maximum": 100
+            "maximum": 100,
+            "description": "Depende del tipo de inmueble: si no aplica, 422 field_not_applicable. `0`, `null` o vacío = sin dato."
           },
           "parking": {
             "type": "number",
+            "nullable": true,
             "minimum": 0,
-            "maximum": 500
+            "maximum": 500,
+            "description": "Depende del tipo de inmueble: si no aplica, 422 field_not_applicable. `0`, `null` o vacío = sin dato."
           },
           "floor": {
             "type": "number",
             "nullable": true,
             "minimum": -10,
-            "maximum": 300
+            "maximum": 300,
+            "description": "Depende del tipo de inmueble: si no aplica, 422 field_not_applicable. `0`, `null` o vacío = sin dato."
           },
           "yearBuilt": {
             "type": "number",
             "nullable": true,
             "minimum": 1500,
-            "maximum": 2100
+            "maximum": 2100,
+            "description": "Depende del tipo de inmueble: si no aplica, 422 field_not_applicable. `0`, `null` o vacío = sin dato."
           },
           "heating": {
             "type": "string",
-            "maxLength": 60
+            "maxLength": 60,
+            "description": "Depende del tipo de inmueble: si no aplica, 422 field_not_applicable. `0`, `null` o vacío = sin dato."
           },
           "energyRating": {
             "type": "string",
-            "maxLength": 20
+            "maxLength": 20,
+            "description": "Depende del tipo de inmueble: si no aplica, 422 field_not_applicable. `0`, `null` o vacío = sin dato."
           },
           "description": {
             "type": "string",
@@ -6748,6 +7733,18 @@
       "CompleteDirectUploadDto": {
         "type": "object",
         "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Solo vídeos. `null` o vacío = sin título."
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300,
+            "description": "Solo vídeos. `null` o vacío = sin descripción."
+          },
           "uploadToken": {
             "type": "string",
             "minLength": 10,
@@ -6782,6 +7779,23 @@
           "kind",
           "mediaIds"
         ]
+      },
+      "VideoTextDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Solo vídeos. `null` o vacío = sin título."
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300,
+            "description": "Solo vídeos. `null` o vacío = sin descripción."
+          }
+        }
       },
       "TourFloorDto": {
         "type": "object",
@@ -6896,6 +7910,280 @@
           "startSceneId",
           "floors",
           "scenes"
+        ]
+      },
+      "Operation": {
+        "type": "string",
+        "enum": [
+          "venta",
+          "arriendo",
+          "ambas"
+        ]
+      },
+      "PropertyType": {
+        "type": "string",
+        "enum": [
+          "apartamento",
+          "casa",
+          "loft",
+          "penthouse",
+          "terreno",
+          "comercial"
+        ]
+      },
+      "MediaCountDto": {
+        "type": "object",
+        "properties": {
+          "images": {
+            "type": "number"
+          },
+          "videos": {
+            "type": "number"
+          },
+          "documents": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "images",
+          "videos",
+          "documents"
+        ]
+      },
+      "CompletionPercentageDto": {
+        "type": "object",
+        "properties": {
+          "percentage": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "percentage"
+        ]
+      },
+      "AdvertiserKind": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "representative",
+          "agency"
+        ]
+      },
+      "VerificationStatus": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "draft",
+          "in_review",
+          "changes_requested",
+          "approved",
+          "rejected",
+          "suspended"
+        ]
+      },
+      "AdminPropertyOwnerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "kind": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdvertiserKind"
+              }
+            ]
+          },
+          "companyName": {
+            "type": "string",
+            "description": "\"\" si no aplica."
+          },
+          "verificationStatus": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VerificationStatus"
+              }
+            ]
+          },
+          "planId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "kind",
+          "companyName",
+          "verificationStatus",
+          "planId"
+        ]
+      },
+      "AdminPropertyListItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PropertyStatus"
+              }
+            ]
+          },
+          "availableTransitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyStatus"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "operation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Operation"
+              }
+            ]
+          },
+          "propertyType": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PropertyType"
+              }
+            ]
+          },
+          "price": {
+            "type": "number"
+          },
+          "salePrice": {
+            "type": "number",
+            "nullable": true
+          },
+          "rentPrice": {
+            "type": "number",
+            "nullable": true
+          },
+          "city": {
+            "type": "string"
+          },
+          "neighborhood": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "area": {
+            "type": "number",
+            "nullable": true
+          },
+          "bedrooms": {
+            "type": "number",
+            "description": "0 si no aplica al tipo de inmueble."
+          },
+          "featured": {
+            "type": "boolean"
+          },
+          "badge": {
+            "type": "string",
+            "nullable": true
+          },
+          "thumbnailUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "mediaCount": {
+            "$ref": "#/components/schemas/MediaCountDto"
+          },
+          "completion": {
+            "$ref": "#/components/schemas/CompletionPercentageDto"
+          },
+          "moderationNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "publishedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/AdminPropertyOwnerDto"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "status",
+          "availableTransitions",
+          "title",
+          "operation",
+          "propertyType",
+          "price",
+          "salePrice",
+          "rentPrice",
+          "city",
+          "neighborhood",
+          "postalCode",
+          "area",
+          "bedrooms",
+          "featured",
+          "badge",
+          "thumbnailUrl",
+          "mediaCount",
+          "completion",
+          "moderationNote",
+          "publishedAt",
+          "expiresAt",
+          "createdAt",
+          "updatedAt",
+          "owner"
+        ]
+      },
+      "AdminPropertyStatsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "byStatus": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "byStatus"
         ]
       },
       "AdminPropertiesFilterDto": {
@@ -7138,6 +8426,22 @@
           "selection"
         ]
       },
+      "BulkPreviewResultDto": {
+        "type": "object",
+        "properties": {
+          "matched": {
+            "type": "number"
+          },
+          "eligible": {
+            "type": "number",
+            "description": "Cuántos admiten la acción ahora mismo."
+          }
+        },
+        "required": [
+          "matched",
+          "eligible"
+        ]
+      },
       "BulkActionDto": {
         "type": "object",
         "properties": {
@@ -7169,6 +8473,553 @@
         "required": [
           "action",
           "selection"
+        ]
+      },
+      "BulkSkippedDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Código del error, p. ej. `invalid_status_transition`."
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ]
+      },
+      "BulkResultDto": {
+        "type": "object",
+        "properties": {
+          "bulkId": {
+            "type": "string"
+          },
+          "succeeded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkSkippedDto"
+            }
+          }
+        },
+        "required": [
+          "bulkId",
+          "succeeded",
+          "skipped"
+        ]
+      },
+      "MediaDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MediaKind"
+              }
+            ]
+          },
+          "position": {
+            "type": "number"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true,
+            "description": "null para documentos privados: se descargan con el endpoint autenticado."
+          },
+          "originalName": {
+            "type": "string",
+            "nullable": true
+          },
+          "mimeType": {
+            "type": "string",
+            "nullable": true
+          },
+          "size": {
+            "type": "number",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "description": "Solo vídeos."
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "description": "Solo vídeos."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "position",
+          "url",
+          "originalName",
+          "mimeType",
+          "size",
+          "title",
+          "description"
+        ]
+      },
+      "AdminPropertyOwnerDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "kind": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdvertiserKind"
+              }
+            ]
+          },
+          "companyName": {
+            "type": "string",
+            "description": "\"\" si no aplica."
+          },
+          "verificationStatus": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VerificationStatus"
+              }
+            ]
+          },
+          "planId": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "kind",
+          "companyName",
+          "verificationStatus",
+          "planId",
+          "phone"
+        ]
+      },
+      "AdminPropertyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PropertyStatus"
+              }
+            ]
+          },
+          "availableTransitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyStatus"
+            }
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "editing": {
+            "enum": [
+              "full",
+              "partial",
+              "none"
+            ],
+            "type": "string",
+            "description": "`full`: todo; `partial`: publicado o pausado, sin los campos que exigen revisión; `none`: nada."
+          },
+          "completion": {
+            "$ref": "#/components/schemas/CompletionDto"
+          },
+          "title": {
+            "type": "string"
+          },
+          "operation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Operation"
+              }
+            ]
+          },
+          "propertyType": {
+            "type": "string",
+            "nullable": true
+          },
+          "price": {
+            "type": "number"
+          },
+          "salePrice": {
+            "type": "number",
+            "nullable": true
+          },
+          "rentPrice": {
+            "type": "number",
+            "nullable": true
+          },
+          "adminFee": {
+            "type": "number",
+            "nullable": true
+          },
+          "city": {
+            "type": "string"
+          },
+          "neighborhood": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number",
+            "nullable": true
+          },
+          "longitude": {
+            "type": "number",
+            "nullable": true
+          },
+          "contactName": {
+            "type": "string"
+          },
+          "contactEmail": {
+            "type": "string"
+          },
+          "contactPhone": {
+            "type": "string"
+          },
+          "whatsappPhone": {
+            "type": "string"
+          },
+          "useRegistrationContact": {
+            "type": "boolean"
+          },
+          "area": {
+            "type": "number",
+            "nullable": true
+          },
+          "lotArea": {
+            "type": "number",
+            "nullable": true
+          },
+          "bedrooms": {
+            "type": "number",
+            "description": "0 si no aplica al tipo de inmueble."
+          },
+          "bathrooms": {
+            "type": "number",
+            "description": "0 si no aplica al tipo de inmueble."
+          },
+          "halfBathrooms": {
+            "type": "number"
+          },
+          "livingRooms": {
+            "type": "number"
+          },
+          "kitchens": {
+            "type": "number"
+          },
+          "parking": {
+            "type": "number",
+            "description": "0 si no aplica al tipo de inmueble."
+          },
+          "floor": {
+            "type": "number",
+            "nullable": true
+          },
+          "yearBuilt": {
+            "type": "number",
+            "nullable": true
+          },
+          "heating": {
+            "type": "string"
+          },
+          "energyRating": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "characteristics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "amenities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaDto"
+            }
+          },
+          "videos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaDto"
+            }
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaDto"
+            }
+          },
+          "hasVirtualTour": {
+            "type": "boolean"
+          },
+          "featured": {
+            "type": "boolean"
+          },
+          "featuredUntil": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fin del destacado comprado; null si no caduca o no está destacado.",
+            "format": "date-time"
+          },
+          "badge": {
+            "type": "string",
+            "nullable": true
+          },
+          "moderationNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "publishedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/AdminPropertyOwnerDetailDto"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "status",
+          "availableTransitions",
+          "editable",
+          "editing",
+          "completion",
+          "title",
+          "operation",
+          "propertyType",
+          "price",
+          "salePrice",
+          "rentPrice",
+          "adminFee",
+          "city",
+          "neighborhood",
+          "address",
+          "postalCode",
+          "latitude",
+          "longitude",
+          "contactName",
+          "contactEmail",
+          "contactPhone",
+          "whatsappPhone",
+          "useRegistrationContact",
+          "area",
+          "lotArea",
+          "bedrooms",
+          "bathrooms",
+          "halfBathrooms",
+          "livingRooms",
+          "kitchens",
+          "parking",
+          "floor",
+          "yearBuilt",
+          "heating",
+          "energyRating",
+          "description",
+          "characteristics",
+          "amenities",
+          "images",
+          "videos",
+          "documents",
+          "hasVirtualTour",
+          "featured",
+          "featuredUntil",
+          "badge",
+          "moderationNote",
+          "publishedAt",
+          "expiresAt",
+          "createdAt",
+          "updatedAt",
+          "owner"
+        ]
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "USER",
+          "ADVERTISER",
+          "ADMIN"
+        ]
+      },
+      "HistoryActorDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ]
+      },
+      "PropertyHistoryItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "submitted",
+              "withdrawn",
+              "approved",
+              "rejected",
+              "changes_requested",
+              "paused",
+              "reactivated",
+              "expired",
+              "featured",
+              "unfeatured",
+              "renewed",
+              "owner_status",
+              "edited"
+            ],
+            "type": "string"
+          },
+          "fromStatus": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PropertyStatus"
+              }
+            ]
+          },
+          "toStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PropertyStatus"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "actor": {
+            "nullable": true,
+            "description": "null = sistema o cuenta eliminada.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HistoryActorDto"
+              }
+            ]
+          },
+          "bulkId": {
+            "type": "string",
+            "nullable": true
+          },
+          "changes": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "from": {},
+                "to": {}
+              },
+              "required": [
+                "field"
+              ]
+            },
+            "description": "Solo en `edited`: campos cambiados por el anunciante en un anuncio publicado o pausado."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "fromStatus",
+          "toStatus",
+          "note",
+          "actor",
+          "bulkId",
+          "changes",
+          "createdAt"
         ]
       },
       "ReviewPropertyDto": {

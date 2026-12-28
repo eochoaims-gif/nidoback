@@ -1,19 +1,23 @@
-import { Operation, type Property } from '../../../generated/prisma/client';
+import { Operation } from '../../../generated/prisma/client';
+import type { FullProperty } from '../property-record';
+import { rulesOf } from './property-type.rules';
 
 /** Mínimo de imágenes para enviar a revisión (el catálogo público muestra galería). */
 export const MIN_IMAGES_FOR_REVIEW = 1;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Códigos de campo incompletos, alineados con `getPropertyStepErrors` del frontend. */
-export type SubmissionIssue =
-  | 'propertyType' | 'title' | 'salePrice' | 'rentPrice' | 'contactName' | 'contactEmail'
-  | 'area' | 'yearBuilt' | 'description' | 'address' | 'city' | 'mapPoint' | 'images';
+export const SUBMISSION_ISSUES = [
+  'propertyType', 'title', 'salePrice', 'rentPrice', 'contactName', 'contactEmail',
+  'area', 'lotArea', 'yearBuilt', 'description', 'address', 'city', 'mapPoint', 'images',
+] as const;
+export type SubmissionIssue = (typeof SUBMISSION_ISSUES)[number];
 
 type SubmissionInput = Pick<
-  Property,
+  FullProperty,
   'operation' | 'propertyType' | 'title' | 'salePrice' | 'rentPrice' | 'contactName' | 'contactEmail' |
   'area' | 'yearBuilt' | 'description' | 'address' | 'city' | 'latitude' | 'longitude'
->;
+> & Partial<Pick<FullProperty, 'lotArea'>>;
 
 /** Reglas de completitud de un anuncio antes de la moderación. */
 export function getSubmissionIssues(property: SubmissionInput, imageCount: number, now = new Date()): SubmissionIssue[] {
@@ -26,7 +30,8 @@ export function getSubmissionIssues(property: SubmissionInput, imageCount: numbe
   if (property.operation !== Operation.venta && !positive(property.rentPrice)) issues.push('rentPrice');
   if (!property.contactName.trim()) issues.push('contactName');
   if (!EMAIL_PATTERN.test(property.contactEmail.trim())) issues.push('contactEmail');
-  if (!positive(property.area)) issues.push('area');
+  const { requiredArea } = rulesOf(property.propertyType);
+  if (!positive(property[requiredArea] ?? null)) issues.push(requiredArea);
   if (property.yearBuilt !== null && (property.yearBuilt < 1800 || property.yearBuilt > now.getFullYear())) issues.push('yearBuilt');
   if (property.description.trim().length < 20) issues.push('description');
   if (!property.address.trim()) issues.push('address');

@@ -15,4 +15,8 @@ describe('pgPoolConfig', () => {
     expect(pool.connectionString).toBe('postgresql://u:p@db.example.ch:5432/nido');
     expect(schema).toBe('app');
   });
+
+  it('fija la sesión en UTC: el adaptador de Prisma envía las fechas sin zona', () => {
+    expect(pgPoolConfig('postgresql://u:p@db.example.ch/nido').pool.options).toBe('-c TimeZone=UTC');
+  });
 });

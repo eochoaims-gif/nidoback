@@ -3,9 +3,13 @@ import {
   UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth, ApiBody, ApiConflictResponse, ApiConsumes, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags,
+  ApiUnprocessableEntityResponse,
+} from '@nestjs/swagger';
 import { Role } from '../../../generated/prisma/client';
 import { memoryStorage } from 'multer';
+import { ApiPaginatedResponse } from '../../../common/decorators/api-paginated-response.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import type { Paginated } from '../../../common/dto/pagination.dto';
@@ -13,14 +17,18 @@ import type { AuthenticatedUser } from '../../../common/types/authenticated-user
 import { toAttachment } from '../../storage/file-response';
 import type { DirectUploadDto } from '../../storage/files.service';
 import { MAX_UPLOAD_BYTES } from '../../storage/upload-policies';
-import type { AdvertiserPropertyDto, PropertyMediaDto } from '../property.mapper';
+import { AdvertiserPropertyDto, PropertyMediaDto } from '../property.dto';
 import { UpsertVirtualTourDto } from '../tours/dto/virtual-tour.dto';
 import { VirtualToursService, type VirtualTourDto } from '../tours/virtual-tours.service';
 import { ChangeStatusDto, MyPropertiesQueryDto } from './dto/property-input.dto';
-import { AdvertiserPropertyInputDto, ReorderMediaContractDto, UploadMediaBodyDto } from './dto/advertiser-property-input.dto';
+import { AdvertiserPropertyInputDto, ReorderMediaContractDto, UploadMediaBodyDto, UploadMediaQueryDto } from './dto/advertiser-property-input.dto';
 import { CompleteDirectUploadDto, StartDirectUploadDto } from './dto/direct-upload.dto';
+import { VideoTextDto } from './dto/video-text.dto';
 import { MyPropertiesService, type OwnerSummaryDto } from './my-properties.service';
 import { ParsePropertyIdPipe } from '../../../common/pipes/parse-property-id.pipe';
+
+const NOT_APPLICABLE = '`field_not_applicable`: `details.fields` no se admiten en ese tipo de inmueble (p. ej. habitaciones en un terreno).';
+const NOT_EDITABLE = '`review_required` (`details.fields`), `property_not_editable` o `stale_property`.';
 
 /**
  * Anuncios del anunciante autenticado (contrato `AdvertiserPropertiesService` del frontend).
@@ -37,6 +45,8 @@ export class MyPropertiesController {
   ) {}
 
   @Get()
+  @ApiOperation({ summary: 'Anuncios propios, con filtros por estado y texto.' })
+  @ApiPaginatedResponse(AdvertiserPropertyDto)
   list(@CurrentUser() user: AuthenticatedUser, @Query() query: MyPropertiesQueryDto): Promise<Paginated<AdvertiserPropertyDto>> {
     return this.properties.list(user.id, query);
   }
@@ -49,17 +59,25 @@ export class MyPropertiesController {
 
   @Post()
   @ApiOperation({ summary: 'Crea un borrador (los datos pueden estar incompletos).' })
+  @ApiCreatedResponse({ type: AdvertiserPropertyDto })
+  @ApiUnprocessableEntityResponse({ description: NOT_APPLICABLE })
   create(@CurrentUser() user: AuthenticatedUser, @Body() dto: AdvertiserPropertyInputDto): Promise<AdvertiserPropertyDto> {
     return this.properties.create(user.id, dto);
   }
 
   @Get(':id')
+  @ApiOperation({ summary: 'Anuncio propio completo.' })
+  @ApiOkResponse({ type: AdvertiserPropertyDto })
+  @ApiNotFoundResponse({ description: 'No existe o es de otra cuenta.' })
   findOne(@CurrentUser() user: AuthenticatedUser, @Param('id', ParsePropertyIdPipe) id: string): Promise<AdvertiserPropertyDto> {
     return this.properties.findOne(user.id, id);
   }
 
   @Put(':id')
   @ApiOperation({ summary: 'Guarda los datos del anuncio (el asistente envía el formulario completo). Publicado o pausado: 409 review_required si cambian datos que exigen revisión.' })
+  @ApiOkResponse({ type: AdvertiserPropertyDto })
+  @ApiConflictResponse({ description: NOT_EDITABLE })
+  @ApiUnprocessableEntityResponse({ description: NOT_APPLICABLE })
   replace(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParsePropertyIdPipe) id: string,
@@ -70,6 +88,9 @@ export class MyPropertiesController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Guarda solo los campos enviados (edición por pasos).' })
+  @ApiOkResponse({ type: AdvertiserPropertyDto })
+  @ApiConflictResponse({ description: NOT_EDITABLE })
+  @ApiUnprocessableEntityResponse({ description: NOT_APPLICABLE })
   update(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParsePropertyIdPipe) id: string,
@@ -85,6 +106,8 @@ export class MyPropertiesController {
   }
 
   @Post(':id/duplicate')
+  @ApiOperation({ summary: 'Copia el anuncio y sus archivos como borrador.' })
+  @ApiCreatedResponse({ type: AdvertiserPropertyDto })
   duplicate(@CurrentUser() user: AuthenticatedUser, @Param('id', ParsePropertyIdPipe) id: string): Promise<AdvertiserPropertyDto> {
     return this.properties.duplicate(user.id, id);
   }
@@ -92,6 +115,9 @@ export class MyPropertiesController {
   @Post(':id/status')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cambia el estado según la máquina de estados (draft → in_review, pausar, vendida…). Enviar a revisión: 403 con reason verification_required o email_verification_required.' })
+  @ApiOkResponse({ type: AdvertiserPropertyDto })
+  @ApiConflictResponse({ description: '`invalid_status_transition` o `property_expired`.' })
+  @ApiUnprocessableEntityResponse({ description: '`property_incomplete`: `details.issues` indica lo que falta según el tipo de inmueble.' })
   changeStatus(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParsePropertyIdPipe) id: string,
@@ -103,19 +129,21 @@ export class MyPropertiesController {
   // ───────── Medios ─────────
 
   @Post(':id/media')
+  @ApiCreatedResponse({ type: PropertyMediaDto })
   @ApiConsumes('multipart/form-data')
-  @ApiBody({ schema: { type: 'object', properties: { kind: { type: 'string', enum: ['image', 'video', 'document'] }, file: { type: 'string', format: 'binary' } }, required: ['file'] } })
+  @ApiBody({ schema: { type: 'object', properties: { kind: { type: 'string', enum: ['image', 'video', 'document'] }, title: { type: 'string', maxLength: 80, description: 'Solo vídeos.' }, description: { type: 'string', maxLength: 300, description: 'Solo vídeos.' }, file: { type: 'string', format: 'binary' } }, required: ['file'] } })
+  @ApiUnprocessableEntityResponse({ description: '`media_limit_reached` o `media_text_not_supported`.' })
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
   addMedia(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParsePropertyIdPipe) id: string,
-    @Query() query: UploadMediaBodyDto,
+    @Query() query: UploadMediaQueryDto,
     @Body() body: UploadMediaBodyDto,
     @UploadedFile() file: Express.Multer.File | undefined,
   ): Promise<PropertyMediaDto> {
     const kind = body.kind ?? query.kind;
     if (!kind) throw new BadRequestException({ code: 'MEDIA_KIND_REQUIRED', message: 'Indique el tipo de archivo (kind).' });
-    return this.properties.addMedia(user.id, id, kind, file);
+    return this.properties.addMedia(user.id, id, kind, file, body);
   }
 
   @Post(':id/media/direct-upload')
@@ -135,21 +163,39 @@ export class MyPropertiesController {
 
   @Post(':id/media/direct-upload/complete')
   @ApiOperation({ summary: 'Confirma una subida directa: comprueba tamaño y formato reales y añade el vídeo al anuncio.' })
+  @ApiCreatedResponse({ type: PropertyMediaDto })
   completeDirectUpload(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParsePropertyIdPipe) id: string,
     @Body() dto: CompleteDirectUploadDto,
   ): Promise<PropertyMediaDto> {
-    return this.properties.completeDirectUpload(user.id, id, dto.uploadToken);
+    return this.properties.completeDirectUpload(user.id, id, dto.uploadToken, dto);
   }
 
   @Put(':id/media/order')
+  @ApiOperation({ summary: 'Ordena los archivos de un tipo.' })
+  @ApiOkResponse({ type: [PropertyMediaDto] })
   reorderMedia(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParsePropertyIdPipe) id: string,
     @Body() dto: ReorderMediaContractDto,
   ): Promise<PropertyMediaDto[]> {
     return this.properties.reorderMedia(user.id, id, dto);
+  }
+
+  @Patch(':id/media/:mediaId')
+  @ApiOperation({ summary: 'Cambia el título y la descripción de un vídeo. Lo que no se envía no cambia.' })
+  @ApiOkResponse({ type: PropertyMediaDto })
+  @ApiNotFoundResponse({ description: '`property_not_found` o `media_not_found`.' })
+  @ApiConflictResponse({ description: NOT_EDITABLE })
+  @ApiUnprocessableEntityResponse({ description: '`media_text_not_supported`: el archivo no es un vídeo.' })
+  updateVideoText(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParsePropertyIdPipe) id: string,
+    @Param('mediaId', ParseUUIDPipe) mediaId: string,
+    @Body() dto: VideoTextDto,
+  ): Promise<PropertyMediaDto> {
+    return this.properties.updateVideoText(user.id, id, mediaId, dto);
   }
 
   @Get(':id/media/:mediaId/file')

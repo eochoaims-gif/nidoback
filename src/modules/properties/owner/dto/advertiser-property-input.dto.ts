@@ -4,15 +4,18 @@ import {
   ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsLatitude, IsLongitude, IsOptional, IsString, Max, MaxLength, Min,
   ValidateNested,
 } from 'class-validator';
-import { MediaKind, Prisma } from '../../../../generated/prisma/client';
+import { MediaKind } from '../../../../generated/prisma/client';
 import { NormalizePhone } from '../../../../common/utils/phone';
 import { Trim } from '../../../../common/utils/transformers';
 import {
   AMENITY_CODES, joinAmenities, LISTING_OPERATION_CODES, PROPERTY_TYPE_CODES, toOperation, toPropertyType,
   type AmenityCode, type ListingOperationCode, type PropertyTypeCode,
 } from '../../contract-codes';
+import type { PropertyData } from '../../property-record';
+import { VideoTextDto } from './video-text.dto';
 
 const MAX_PRICE = 1_000_000_000;
+const NOT_FOR_ALL_TYPES = 'Depende del tipo de inmueble: si no aplica, 422 field_not_applicable. `0`, `null` o vacío = sin dato.';
 
 export class GeoPointDto {
   @ApiProperty() @IsLatitude() latitude!: number;
@@ -59,16 +62,16 @@ export class AdvertiserPropertyInputDto {
 
   @ApiPropertyOptional({ description: 'm².' }) @IsOptional() @IsInt() @Min(0) @Max(1_000_000) area?: number | null;
   @ApiPropertyOptional({ nullable: true, description: 'm².' }) @IsOptional() @IsInt() @Min(0) @Max(10_000_000) lotArea?: number | null;
-  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(100) bedrooms?: number;
-  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(100) bathrooms?: number;
-  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(100) halfBathrooms?: number;
-  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(100) livingRooms?: number;
-  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(100) kitchens?: number;
-  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(500) parking?: number;
-  @ApiPropertyOptional({ nullable: true }) @IsOptional() @IsInt() @Min(-10) @Max(300) floor?: number | null;
-  @ApiPropertyOptional({ nullable: true }) @IsOptional() @IsInt() @Min(1500) @Max(2100) yearBuilt?: number | null;
-  @ApiPropertyOptional() @IsOptional() @Trim() @IsString() @MaxLength(60) heating?: string;
-  @ApiPropertyOptional() @IsOptional() @Trim() @IsString() @MaxLength(20) energyRating?: string;
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 0, maximum: 100, description: NOT_FOR_ALL_TYPES }) @IsOptional() @IsInt() @Min(0) @Max(100) bedrooms?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 0, maximum: 100, description: NOT_FOR_ALL_TYPES }) @IsOptional() @IsInt() @Min(0) @Max(100) bathrooms?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 0, maximum: 100, description: NOT_FOR_ALL_TYPES }) @IsOptional() @IsInt() @Min(0) @Max(100) halfBathrooms?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 0, maximum: 100, description: NOT_FOR_ALL_TYPES }) @IsOptional() @IsInt() @Min(0) @Max(100) livingRooms?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 0, maximum: 100, description: NOT_FOR_ALL_TYPES }) @IsOptional() @IsInt() @Min(0) @Max(100) kitchens?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 0, maximum: 500, description: NOT_FOR_ALL_TYPES }) @IsOptional() @IsInt() @Min(0) @Max(500) parking?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true, description: NOT_FOR_ALL_TYPES }) @IsOptional() @IsInt() @Min(-10) @Max(300) floor?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true, description: NOT_FOR_ALL_TYPES }) @IsOptional() @IsInt() @Min(1500) @Max(2100) yearBuilt?: number | null;
+  @ApiPropertyOptional({ description: NOT_FOR_ALL_TYPES }) @IsOptional() @Trim() @IsString() @MaxLength(60) heating?: string;
+  @ApiPropertyOptional({ description: NOT_FOR_ALL_TYPES }) @IsOptional() @Trim() @IsString() @MaxLength(20) energyRating?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(8000) description?: string;
 
   @ApiPropertyOptional({ type: [String] })
@@ -88,10 +91,10 @@ export class AdvertiserPropertyInputDto {
   contact?: AdvertiserContactDto;
 }
 
-/** Contrato → columnas de Prisma. Solo incluye lo que llega (actualización parcial). */
-export function toPropertyData(dto: AdvertiserPropertyInputDto): Prisma.PropertyUncheckedUpdateInput {
-  const data: Prisma.PropertyUncheckedUpdateInput = {};
-  const set = <K extends keyof Prisma.PropertyUncheckedUpdateInput>(key: K, value: Prisma.PropertyUncheckedUpdateInput[K] | undefined) => {
+/** Contrato → datos del anuncio. Solo incluye lo que llega (actualización parcial). */
+export function toPropertyData(dto: AdvertiserPropertyInputDto): PropertyData {
+  const data: PropertyData = {};
+  const set = <K extends keyof PropertyData>(key: K, value: PropertyData[K] | undefined) => {
     if (value !== undefined) data[key] = value;
   };
   set('title', dto.title);
@@ -136,8 +139,15 @@ export function toPropertyData(dto: AdvertiserPropertyInputDto): Prisma.Property
   return data;
 }
 
-export class UploadMediaBodyDto {
+export class UploadMediaBodyDto extends VideoTextDto {
   @ApiPropertyOptional({ enum: MediaKind, description: 'Tipo de archivo (también se admite `?kind=`).' })
+  @IsOptional()
+  @IsIn(Object.values(MediaKind))
+  kind?: MediaKind;
+}
+
+export class UploadMediaQueryDto {
+  @ApiPropertyOptional({ enum: MediaKind })
   @IsOptional()
   @IsIn(Object.values(MediaKind))
   kind?: MediaKind;

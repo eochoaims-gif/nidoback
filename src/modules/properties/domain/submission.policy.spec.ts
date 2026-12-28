@@ -31,4 +31,12 @@ describe('getSubmissionIssues', () => {
     const issues = getSubmissionIssues({ ...complete, description: 'corta', latitude: null }, 0);
     expect(issues).toEqual(expect.arrayContaining(['description', 'mapPoint', 'images']));
   });
+
+  it('un terreno necesita la superficie de la parcela, no la construida', () => {
+    const land = { ...complete, propertyType: PropertyType.terreno, area: null, yearBuilt: null };
+    expect(getSubmissionIssues({ ...land, lotArea: 900 }, 1)).toEqual([]);
+    expect(getSubmissionIssues({ ...land, lotArea: 0 }, 1)).toEqual(['lotArea']);
+    expect(getSubmissionIssues({ ...land, area: 80 }, 1)).toEqual(['lotArea']);
+    expect(getSubmissionIssues({ ...complete, area: null, lotArea: 900 }, 1)).toEqual(['area']);
+  });
 });

@@ -57,7 +57,7 @@ describe('Teléfono de la cuenta y aviso a administradores (e2e)', () => {
     expect(await shown()).toBe('+41791234567');
 
     // Los números guardados antes de normalizar también salen bien.
-    await t.prisma.property.update({ where: { id }, data: { whatsappPhone: '+41 (0)79 765 43 21' } });
+    await t.prisma.propertyContact.update({ where: { propertyId: id }, data: { whatsappPhone: '+41 (0)79 765 43 21' } });
     expect(await shown()).toBe('+41797654321');
 
     // Sin prefijo deducible no hay enlace público, pero el anunciante sigue viendo lo que escribió.

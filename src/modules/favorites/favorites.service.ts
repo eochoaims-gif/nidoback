@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PropertyStatus } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { propertyInclude, PropertyMapper, type PublicPropertyDto } from '../properties/property.mapper';
+import type { PublicPropertyDto } from '../properties/property.dto';
+import { propertyInclude, PropertyMapper } from '../properties/property.mapper';
 
 export interface FavoritesDto {
   /** Ids de todas las propiedades guardadas (también las que ya no están publicadas). */

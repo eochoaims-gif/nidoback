@@ -12,8 +12,8 @@ import {
 const TOP_CITIES = 10;
 const HOUR_SECONDS = 3600;
 const DAY_MS = 24 * HOUR_SECONDS * 1000;
-/** Las fechas se guardan en UTC sin zona: se pasan al día de Suiza para agruparlas. */
-const SWISS_DAY = Prisma.sql`to_char("at" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Zurich', 'YYYY-MM-DD')`;
+/** Las fechas se guardan con zona (`timestamptz`): se pasan al día de Suiza para agruparlas. */
+const SWISS_DAY = Prisma.sql`to_char("at" AT TIME ZONE 'Europe/Zurich', 'YYYY-MM-DD')`;
 /** Decisiones de administración sobre un anuncio en revisión (no cuentan las retiradas por el anunciante). */
 const REVIEW_ACTIONS = Prisma.sql`('approved', 'rejected', 'changes_requested')`;
 

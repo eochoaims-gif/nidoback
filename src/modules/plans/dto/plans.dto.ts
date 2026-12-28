@@ -4,6 +4,7 @@ import {
   ArrayMaxSize, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested,
 } from 'class-validator';
 import { PlanMode, type Plan } from '../../../generated/prisma/client';
+import { MAX_VIDEOS_PER_LISTING } from '../../properties/domain/media-limits';
 import { Trim } from '../../../common/utils/transformers';
 
 const FEATURE_KEYS = ['feature1', 'feature2', 'feature3', 'feature4', 'feature5'] as const;
@@ -36,6 +37,7 @@ export class PlanDto {
   @ApiProperty({ nullable: true, type: Number, description: 'Precio anual (solo mode=monthly). null = sin opción anual.' })
   yearlyPriceCHF!: number | null;
   @ApiProperty() maxActiveListings!: number;
+  @ApiProperty({ nullable: true, type: Number, description: 'Vídeos por anuncio. `null` = el máximo general (3); `0` = sin vídeos. Bajarlo no borra los que ya hay.' }) videosPerListing!: number | null;
   @ApiProperty({ enum: PlanMode }) mode!: PlanMode;
   @ApiProperty({ nullable: true, type: Number }) durationDays!: number | null;
   @ApiProperty() featured!: boolean;
@@ -53,6 +55,7 @@ export function toPlanDto(plan: Plan): PlanDto {
     priceCHF: plan.priceCHF,
     yearlyPriceCHF: plan.mode === 'monthly' ? plan.yearlyPriceCHF : null,
     maxActiveListings: plan.maxActiveListings,
+    videosPerListing: plan.videosPerListing,
     mode: plan.mode,
     durationDays: plan.durationDays,
     featured: plan.featured,
@@ -74,6 +77,7 @@ export class UpdatePlanDto {
   @Max(1_000_000)
   yearlyPriceCHF?: number | null;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(10_000) maxActiveListings?: number;
+  @ApiPropertyOptional({ nullable: true, type: Number, description: 'Vídeos por anuncio. `null` = el máximo general (3); `0` = sin vídeos. Bajarlo no borra los que ya hay.' }) @IsOptional() @IsInt() @Min(0) @Max(MAX_VIDEOS_PER_LISTING) videosPerListing?: number | null;
   @ApiPropertyOptional({ enum: PlanMode }) @IsOptional() @IsIn(Object.values(PlanMode)) mode?: PlanMode;
 
   @ApiPropertyOptional({ nullable: true, type: Number })
@@ -112,6 +116,7 @@ export class CreatePlanDto {
   @ApiProperty() @IsInt() @Min(0) @Max(100_000) priceCHF!: number;
   @ApiPropertyOptional({ nullable: true, type: Number }) @IsOptional() @ValidateIf((_dto, value) => value !== null) @IsInt() @Min(0) @Max(1_000_000) yearlyPriceCHF?: number | null;
   @ApiProperty() @IsInt() @Min(1) @Max(10_000) maxActiveListings!: number;
+  @ApiPropertyOptional({ nullable: true, type: Number, description: 'Vídeos por anuncio. `null` = el máximo general (3); `0` = sin vídeos. Bajarlo no borra los que ya hay.' }) @IsOptional() @IsInt() @Min(0) @Max(MAX_VIDEOS_PER_LISTING) videosPerListing?: number | null;
   @ApiProperty({ enum: PlanMode }) @IsIn(Object.values(PlanMode)) mode!: PlanMode;
 
   @ApiPropertyOptional({ nullable: true, type: Number, description: 'Obligatorio si mode=one_time (días de publicación).' })

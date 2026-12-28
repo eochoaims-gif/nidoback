@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException, UnauthorizedExceptio
 import { Role } from '../../generated/prisma/client';
 import { SecurityEvents } from '../../common/security/security-events.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { recordInclude, toFullProperty } from '../properties/property-record';
 import { FilesService } from '../storage/files.service';
 import { propertyFolder } from '../storage/upload-policies';
 import { PasswordHasher } from './password-hasher.service';
@@ -38,7 +39,7 @@ export class AccountService {
       }),
       this.prisma.property.findMany({
         where: { ownerId: userId },
-        include: { media: { include: { file: true }, orderBy: [{ kind: 'asc' }, { position: 'asc' }] }, virtualTour: true },
+        include: { media: { include: { file: true }, orderBy: [{ kind: 'asc' }, { position: 'asc' }] }, virtualTour: true, ...recordInclude },
         orderBy: { createdAt: 'asc' },
       }),
       this.prisma.favorite.findMany({ where: { userId }, include: { property: { select: { id: true, title: true, slug: true } } } }),
@@ -77,7 +78,7 @@ export class AccountService {
       user,
       termsAcceptances,
       advertiser: advertiser && { ...advertiser, id: undefined, userId: undefined, planId: undefined },
-      properties: properties.map(({ media, ...property }) => ({
+      properties: properties.map(toFullProperty).map(({ media, ...property }) => ({
         ...property,
         media: media.map(({ file, ...item }) => ({
           ...item,

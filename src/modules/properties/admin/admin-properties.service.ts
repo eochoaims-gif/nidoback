@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
-  FileVisibility, MediaKind, Prisma, PropertyStatus, VerificationStatus, type AdvertiserKind, type Operation, type PropertyType, type Role,
+  FileVisibility, MediaKind, Prisma, PropertyStatus, VerificationStatus,
 } from '../../../generated/prisma/client';
 import { paginate, type Paginated } from '../../../common/dto/pagination.dto';
 import { DomainEvents, PropertyReviewedEvent, PropertyStatusChangedByAdminEvent } from '../../../common/events/domain-events';
@@ -12,105 +12,37 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { FilesService } from '../../storage/files.service';
 import type { PropertyFieldChange } from '../domain/live-edit.policy';
 import { recordPropertyHistory, type PropertyHistoryAction } from '../domain/property-history';
+import { currentNote, latestModeration, recordModeration } from '../domain/property-moderation';
+import { countOf } from '../domain/property-type.rules';
 import { PropertyStatusMachine } from '../domain/property-status.machine';
 import { getCompletionPercentage, getSubmissionIssues } from '../domain/submission.policy';
-import { primaryPrice, propertyInclude, PropertyMapper, type OwnerPropertyDto } from '../property.mapper';
+import { primaryPrice, propertyInclude, PropertyMapper } from '../property.mapper';
 import { buildAdminPropertiesOrderBy, buildAdminPropertiesWhere } from './admin-properties-query.builder';
 import {
   BULK_MAX_ITEMS, type AdminPropertiesQueryDto, type AdminPropertyAction, type BulkActionDto, type BulkPreviewDto, type BulkSelectionDto,
   type ChangeAdminStatusDto, type ReviewPropertyDto, type UpdateHighlightDto,
 } from './admin-properties.dto';
+import type {
+  AdminPropertyDto, AdminPropertyListItemDto, AdminPropertyOwnerDto, AdminPropertyStatsDto, BulkPreviewResultDto, BulkResultDto, PropertyHistoryItemDto,
+} from './admin-properties-response.dto';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HISTORY_LIMIT = 100;
 
-export interface AdminPropertyOwnerDto {
-  id: string;
-  name: string;
-  email: string;
-  kind: AdvertiserKind | null;
-  /** "" si no aplica. */
-  companyName: string;
-  verificationStatus: VerificationStatus | null;
-  planId: string | null;
-}
-
-export type AdminPropertyDto = OwnerPropertyDto & { owner: AdminPropertyOwnerDto & { phone: string | null } };
-
-/** Fila del listado: sin descripción ni archivos completos. */
-export interface AdminPropertyListItemDto {
-  id: string;
-  slug: string;
-  status: PropertyStatus;
-  availableTransitions: PropertyStatus[];
-  title: string;
-  operation: Operation;
-  propertyType: PropertyType | null;
-  price: number;
-  salePrice: number | null;
-  rentPrice: number | null;
-  city: string;
-  neighborhood: string;
-  postalCode: string;
-  area: number | null;
-  bedrooms: number;
-  featured: boolean;
-  badge: string | null;
-  thumbnailUrl: string | null;
-  mediaCount: { images: number; videos: number; documents: number };
-  completion: { percentage: number };
-  moderationNote: string | null;
-  publishedAt: string | null;
-  expiresAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  owner: AdminPropertyOwnerDto;
-}
-
-export interface AdminPropertyStatsDto {
-  total: number;
-  byStatus: Record<PropertyStatus, number>;
-}
-
-export interface PropertyHistoryItemDto {
-  id: string;
-  action: PropertyHistoryAction;
-  fromStatus: PropertyStatus | null;
-  toStatus: PropertyStatus;
-  note: string | null;
-  /** null = sistema o cuenta eliminada. */
-  actor: { id: string; name: string; role: Role } | null;
-  bulkId: string | null;
-  /** Solo en `edited`: campos cambiados por el anunciante en un anuncio publicado o pausado. */
-  changes: PropertyFieldChange[] | null;
-  createdAt: string;
-}
-
-export interface BulkPreviewResultDto {
-  matched: number;
-  /** Cuántos admiten la acción ahora mismo. */
-  eligible: number;
-}
-
-export interface BulkResultDto {
-  bulkId: string;
-  succeeded: string[];
-  skipped: { id: string; reason: string }[];
-}
-
 const ownerSelect = {
   id: true, email: true, name: true, phone: true,
-  advertiser: { select: { kind: true, companyName: true, verificationStatus: true, planId: true } },
+  advertiser: { select: { kind: true, companyName: true, verificationStatus: true, planId: true, plan: { select: { videosPerListing: true } } } },
 } satisfies Prisma.UserSelect;
 
 const adminInclude = { ...propertyInclude, owner: { select: ownerSelect } } satisfies Prisma.PropertyInclude;
 
 const listSelect = {
   id: true, slug: true, status: true, title: true, operation: true, propertyType: true, salePrice: true, rentPrice: true,
-  city: true, neighborhood: true, postalCode: true, area: true, bedrooms: true, featured: true, badge: true, moderationNote: true,
+  city: true, neighborhood: true, postalCode: true, area: true, bedrooms: true, featured: true, badge: true, moderationLogs: latestModeration,
   publishedAt: true, expiresAt: true, createdAt: true, updatedAt: true,
   // Solo para calcular el porcentaje de completado; no se devuelven.
-  contactName: true, contactEmail: true, yearBuilt: true, description: true, address: true, latitude: true, longitude: true,
+  address: true, latitude: true, longitude: true, lotArea: true,
+  detail: { select: { description: true, yearBuilt: true } }, contact: { select: { contactName: true, contactEmail: true } },
   media: { where: { kind: MediaKind.image }, orderBy: { position: 'asc' }, take: 1, include: { file: true } },
   owner: { select: ownerSelect },
 } satisfies Prisma.PropertySelect;
@@ -352,12 +284,8 @@ export class AdminPropertiesService {
     const durationDays = property.owner.advertiser?.plan?.durationDays ?? null;
     const data: Prisma.PropertyUpdateManyMutationInput = { status: to };
     if (action === 'approve') {
-      data.moderationNote = null;
       data.publishedAt = now;
       data.expiresAt = durationDays ? new Date(now.getTime() + durationDays * DAY_MS) : null;
-    } else {
-      // Al reactivar se borra; en los demás casos es el motivo que ve el anunciante.
-      data.moderationNote = action === 'reactivate' ? null : note;
     }
     // La condición impide pisar un cambio simultáneo de otro administrador o del anunciante.
     const { count } = await tx.property.updateMany({ where: { id, status: property.status, updatedAt: property.updatedAt }, data });
@@ -366,6 +294,8 @@ export class AdminPropertiesService {
     await recordPropertyHistory(tx, {
       propertyId: id, actorId: adminId, action: history, fromStatus: property.status, toStatus: to, note, bulkId: options.bulkId,
     });
+    // Al aprobar o reactivar no queda observación; en los demás casos es el motivo que ve el anunciante.
+    await recordModeration(tx, { propertyId: id, status: to, note: action === 'reactivate' ? null : note, reviewerId: adminId });
     if (action === 'pause' || action === 'reactivate') {
       await this.outbox.enqueue(tx, DomainEvents.PropertyStatusChangedByAdmin, new PropertyStatusChangedByAdminEvent(id, property.ownerId, property.title, action, note));
     } else {
@@ -390,6 +320,11 @@ export class AdminPropertiesService {
 
   private toListItem(row: ListRow, mediaCount: MediaCount = { images: 0, videos: 0, documents: 0 }): AdminPropertyListItemDto {
     const [image] = row.media;
+    const completionInput = {
+      ...row,
+      description: row.detail?.description ?? '', yearBuilt: row.detail?.yearBuilt ?? null,
+      contactName: row.contact?.contactName ?? '', contactEmail: row.contact?.contactEmail ?? '',
+    };
     return {
       id: row.id,
       slug: row.slug,
@@ -405,13 +340,13 @@ export class AdminPropertiesService {
       neighborhood: row.neighborhood,
       postalCode: row.postalCode,
       area: row.area,
-      bedrooms: row.bedrooms,
+      bedrooms: countOf('bedrooms', row.bedrooms, row.propertyType),
       featured: row.featured,
       badge: row.badge,
       thumbnailUrl: image ? (image.file ? this.files.urlFor(image.file) : image.externalUrl) : null,
       mediaCount,
-      completion: { percentage: getCompletionPercentage(getSubmissionIssues(row, mediaCount.images)) },
-      moderationNote: row.moderationNote,
+      completion: { percentage: getCompletionPercentage(getSubmissionIssues(completionInput, mediaCount.images)) },
+      moderationNote: currentNote(row.moderationLogs),
       publishedAt: row.publishedAt?.toISOString() ?? null,
       expiresAt: row.expiresAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),

@@ -1,10 +1,13 @@
 import { PropertyStatus, type Prisma } from '../../../generated/prisma/client';
 import type { PropertyFieldChange } from './live-edit.policy';
+import { recordModeration, type ModerationEntry } from './property-moderation';
 
 /** Acciones del historial de un anuncio (contrato de administración de propiedades, sección 4). */
-export type PropertyHistoryAction =
-  | 'submitted' | 'withdrawn' | 'approved' | 'rejected' | 'changes_requested'
-  | 'paused' | 'reactivated' | 'expired' | 'featured' | 'unfeatured' | 'renewed' | 'owner_status' | 'edited';
+export const PROPERTY_HISTORY_ACTIONS = [
+  'submitted', 'withdrawn', 'approved', 'rejected', 'changes_requested',
+  'paused', 'reactivated', 'expired', 'featured', 'unfeatured', 'renewed', 'owner_status', 'edited',
+] as const;
+export type PropertyHistoryAction = (typeof PROPERTY_HISTORY_ACTIONS)[number];
 
 export interface PropertyHistoryEntry {
   propertyId: string;
@@ -49,7 +52,7 @@ export async function suspendPublishedByAdmin(
 ): Promise<void> {
   const suspended = await tx.property.updateManyAndReturn({
     where: { ownerId, status: PropertyStatus.published },
-    data: { status: PropertyStatus.suspended, moderationNote: ownerNote },
+    data: { status: PropertyStatus.suspended },
     select: { id: true },
   });
   await recordPropertyHistory(
@@ -57,5 +60,9 @@ export async function suspendPublishedByAdmin(
     ...suspended.map(({ id }): PropertyHistoryEntry => ({
       propertyId: id, actorId: adminId, action: 'paused', fromStatus: PropertyStatus.published, toStatus: PropertyStatus.suspended, note,
     })),
+  );
+  await recordModeration(
+    tx,
+    ...suspended.map(({ id }): ModerationEntry => ({ propertyId: id, status: PropertyStatus.suspended, note: ownerNote, reviewerId: adminId })),
   );
 }

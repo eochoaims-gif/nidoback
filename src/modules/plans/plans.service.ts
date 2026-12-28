@@ -29,6 +29,7 @@ export class PlansService {
           priceCHF: dto.priceCHF,
           yearlyPriceCHF: dto.mode === PlanMode.monthly ? (dto.yearlyPriceCHF ?? null) : null,
           maxActiveListings: dto.maxActiveListings,
+          videosPerListing: dto.videosPerListing ?? null,
           mode: dto.mode,
           durationDays: dto.mode === PlanMode.monthly ? null : (dto.durationDays ?? null),
           featured: dto.featured ?? false,

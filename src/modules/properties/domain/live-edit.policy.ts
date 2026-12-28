@@ -1,4 +1,6 @@
-import { PropertyStatus, type Prisma, type Property } from '../../../generated/prisma/client';
+import { PropertyStatus } from '../../../generated/prisma/client';
+import type { FullProperty, PropertyData } from '../property-record';
+import { countOf, isCountField } from './property-type.rules';
 
 /**
  * Edición de un anuncio que ya pasó por revisión (publicado o pausado por su dueño): lo que identifica
@@ -12,13 +14,13 @@ const REVIEW_FIELDS = {
   address: 'address', postalCode: 'postalCode', city: 'city', neighborhood: 'neighborhood', latitude: 'mapPoint', longitude: 'mapPoint',
   area: 'area', lotArea: 'lotArea', bedrooms: 'bedrooms', bathrooms: 'bathrooms', halfBathrooms: 'halfBathrooms',
   livingRooms: 'livingRooms', kitchens: 'kitchens', parking: 'parking', floor: 'floor', yearBuilt: 'yearBuilt',
-} as const satisfies Partial<Record<keyof Property, string>>;
+} as const satisfies Partial<Record<keyof FullProperty, string>>;
 
 const INSTANT_FIELDS = {
   title: 'title', salePrice: 'salePrice', rentPrice: 'rentPrice', description: 'description',
   amenities: 'amenities', characteristics: 'characteristics', heating: 'heating', energyRating: 'energyRating',
   contactName: 'contact', contactEmail: 'contact', contactPhone: 'contact', whatsappPhone: 'contact', useRegistrationContact: 'contact',
-} as const satisfies Partial<Record<keyof Property, string>>;
+} as const satisfies Partial<Record<keyof FullProperty, string>>;
 
 /** `media` = imágenes, vídeos y documentos, que se guardan en sus propias rutas. */
 export type ReviewField = (typeof REVIEW_FIELDS)[keyof typeof REVIEW_FIELDS] | 'media';
@@ -33,7 +35,7 @@ export interface PropertyFieldChange {
 
 export interface LiveEdit {
   /** Solo las columnas que cambian. */
-  data: Prisma.PropertyUncheckedUpdateInput;
+  data: PropertyData;
   reviewFields: ReviewField[];
   changes: PropertyFieldChange[];
 }
@@ -45,9 +47,12 @@ const same = (left: unknown, right: unknown): boolean =>
     ? left.length === right.length && [...left].sort().every((item, index) => item === [...right].sort()[index])
     : left === right;
 
+/** Un recuento sin indicar equivale al número que la API devuelve por él: reenviarlo no es un cambio. */
+const comparable = (key: string, value: unknown): unknown => (isCountField(key) && value === null ? countOf(key, null) : value);
+
 /** Compara lo guardado con lo recibido: el formulario envía todos los campos, también los que no cambian. */
-export function diffLiveEdit(property: Property, input: Prisma.PropertyUncheckedUpdateInput): LiveEdit {
-  const changed = (Object.keys(input) as (keyof Property)[]).filter((key) => !same(property[key], input[key]));
+export function diffLiveEdit(property: FullProperty, input: PropertyData): LiveEdit {
+  const changed = (Object.keys(input) as (keyof PropertyData)[]).filter((key) => !same(comparable(key, property[key]), comparable(key, input[key])));
   const reviewFields = new Set<ReviewField>();
   const changes = new Map<InstantField, PropertyFieldChange>();
   for (const key of changed) {
