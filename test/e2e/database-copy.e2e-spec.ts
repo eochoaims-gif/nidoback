@@ -43,7 +43,12 @@ describe('Acceso público a la base', () => {
     const advertiser = await verifiedAdvertiser(t, admin);
     const listing = await publishedListing(t, advertiser, admin, { title: `Ático «L'Été» "Zürich" 🏔 \\ salto\ny fin` });
     expect(listing).toBeDefined();
-    await register(t);
+    const { userId } = await register(t);
+    // Cuenta de Google con foto: sin contraseña, y con un archivo que apunta dos veces a la misma cuenta.
+    await t.prisma.user.update({ where: { id: userId }, data: { passwordHash: null, googleSub: 'google-1' } });
+    await t.prisma.storedFile.create({
+      data: { ownerId: userId, avatarOfId: userId, storageKey: `avatars/${userId}/a.webp`, visibility: 'public', originalName: 'foto-de-perfil.webp', mimeType: 'image/webp', size: 1 },
+    });
     const service = { kind: 'featured_listing' as const, content: { es: { name: 'Destacado', description: 'ñ 🏠' } } };
     await t.prisma.service.create({ data: { ...service, id: 'propio-de-origen', planIds: ['private', 'a,b "c"'] } });
     await t.prisma.$executeRaw`SELECT setval('"Order_number_seq"', 41, true)`;

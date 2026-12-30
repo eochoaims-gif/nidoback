@@ -4,6 +4,7 @@ import { paginate, type Paginated } from '../../common/dto/pagination.dto';
 import { SecurityEvents } from '../../common/security/security-events.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AccountService } from '../auth/account.service';
+import { FilesService } from '../storage/files.service';
 import { PENDING_PASSWORD_HASH } from '../auth/password-hasher.service';
 import { TokenService } from '../auth/token.service';
 import { countPropertiesByOwner, type OwnerPropertyCounts } from '../properties/domain/property-counts';
@@ -12,6 +13,7 @@ import type { AdminUserDto, AdminUserSortField, AdminUserStatsDto, AdminUsersQue
 
 const userSelect = {
   id: true, email: true, name: true, role: true, phone: true, createdAt: true, blockedAt: true, blockedReason: true, passwordHash: true,
+  avatar: { select: { storageKey: true, visibility: true } },
   advertiser: { select: { verificationStatus: true, planId: true } },
 } satisfies Prisma.UserSelect;
 
@@ -25,7 +27,12 @@ export class AdminUsersService {
     private readonly tokens: TokenService,
     private readonly accounts: AccountService,
     private readonly security: SecurityEvents,
+    private readonly files: FilesService,
   ) {}
+
+  private toDto(user: UserRow, counts: OwnerPropertyCounts): AdminUserDto {
+    return toAdminUserDto(user, counts, user.avatar && this.files.urlFor(user.avatar));
+  }
 
   async list(query: AdminUsersQueryDto): Promise<Paginated<AdminUserDto>> {
     const where: Prisma.UserWhereInput = {
@@ -47,7 +54,7 @@ export class AdminUsersService {
       this.prisma.user.count({ where }),
     ]);
     const countsOf = await countPropertiesByOwner(this.prisma, rows.map((row) => row.id));
-    return paginate(rows.map((row) => toAdminUserDto(row, countsOf(row.id))), total, query.page, query.pageSize);
+    return paginate(rows.map((row) => this.toDto(row, countsOf(row.id))), total, query.page, query.pageSize);
   }
 
   async stats(): Promise<AdminUserStatsDto> {
@@ -92,7 +99,7 @@ export class AdminUsersService {
 
   async findOne(userId: string): Promise<AdminUserDto> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: userSelect });
-    return toAdminUserDto(user, (await countPropertiesByOwner(this.prisma, [userId]))(userId));
+    return this.toDto(user, (await countPropertiesByOwner(this.prisma, [userId]))(userId));
   }
 
   private async assertManageable(userId: string): Promise<void> {
@@ -110,13 +117,14 @@ function userOrderBy(sortBy: AdminUserSortField, sort: 'asc' | 'desc'): Prisma.U
   return { [sortBy]: sort };
 }
 
-function toAdminUserDto(user: UserRow, counts: OwnerPropertyCounts): AdminUserDto {
+function toAdminUserDto(user: UserRow, counts: OwnerPropertyCounts, avatarUrl: string | null): AdminUserDto {
   return {
     id: user.id,
     email: user.email,
     name: user.name,
     role: user.role,
     phone: user.phone,
+    avatarUrl,
     createdAt: user.createdAt.toISOString(),
     blockedAt: user.blockedAt?.toISOString() ?? null,
     blockedReason: user.blockedReason,

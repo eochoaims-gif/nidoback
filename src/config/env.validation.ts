@@ -63,6 +63,12 @@ export class EnvironmentVariables {
   @IsString()
   SENTRY_ENVIRONMENT?: string;
 
+  /** ID de cliente OAuth «Aplicación web» de Google Cloud (el mismo que usa el frontend). Vacío = acceso con Google desactivado. */
+  @IsOptional()
+  @IsString()
+  @Matches(/^$|^[\w-]+\.apps\.googleusercontent\.com$/, { message: 'GOOGLE_CLIENT_ID debe terminar en .apps.googleusercontent.com.' })
+  GOOGLE_CLIENT_ID?: string;
+
   @IsIn(['local', 'cloudinary'])
   STORAGE_DRIVER: 'local' | 'cloudinary' = 'local';
 

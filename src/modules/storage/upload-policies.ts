@@ -35,6 +35,12 @@ export const UploadPolicies = {
     maxBytes: 20 * MB,
     allowed: { 'application/pdf': '.pdf' },
   },
+  avatar: {
+    visibility: FileVisibility.public,
+    maxBytes: 5 * MB,
+    allowed: { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' },
+    imageOutput: { format: 'webp', quality: 82, maxDimension: 512, square: true, maxInputPixels: 50_000_000 },
+  },
   verificationDocument: {
     folder: 'verification',
     visibility: FileVisibility.private,
@@ -52,6 +58,15 @@ const PROPERTY_MEDIA: Record<MediaKind, { subfolder: string; rules: UploadRules 
 /** Carpeta de un anuncio. Usa el id, nunca el título ni la dirección: es estable y no revela datos en la URL. */
 export function propertyFolder(propertyId: string): string {
   return `properties/${propertyId}`;
+}
+
+/** Carpeta de las fotos de perfil de una cuenta: usa el id, nunca el correo. */
+export function avatarFolder(userId: string): string {
+  return `avatars/${userId}`;
+}
+
+export function avatarPolicy(userId: string): UploadPolicy {
+  return { ...UploadPolicies.avatar, folder: avatarFolder(userId) };
 }
 
 /** `properties/<id>/images`, `/videos` o `/documents`, con las reglas de cada tipo. */

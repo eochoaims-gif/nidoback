@@ -4,7 +4,7 @@ import { SecurityEvents } from '../../common/security/security-events.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { recordInclude, toFullProperty } from '../properties/property-record';
 import { FilesService } from '../storage/files.service';
-import { propertyFolder } from '../storage/upload-policies';
+import { avatarFolder, propertyFolder } from '../storage/upload-policies';
 import { PasswordHasher } from './password-hasher.service';
 
 /** Versión del formato de exportación (cambiar si cambia la estructura). */
@@ -26,7 +26,7 @@ export class AccountService {
   async export(userId: string): Promise<Record<string, unknown>> {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { id: true, email: true, name: true, role: true, intent: true, region: true, language: true, phone: true, emailVerifiedAt: true, emailOptOut: true, createdAt: true, updatedAt: true },
+      select: { id: true, email: true, name: true, role: true, intent: true, region: true, language: true, phone: true, googleSub: true, emailVerifiedAt: true, emailOptOut: true, createdAt: true, updatedAt: true },
     });
     const [advertiser, properties, favorites, notifications, sessions, files, termsAcceptances, propertyReports, orders, emails] = await Promise.all([
       this.prisma.advertiserProfile.findUnique({
@@ -132,6 +132,6 @@ export class AccountService {
     // Todo lo demás se borra en cascada (ver relaciones `onDelete: Cascade` del esquema). Los pedidos se conservan
     // sin la cuenta, como justificante contable.
     await this.prisma.user.delete({ where: { id: userId } });
-    await this.files.purgeStorage(files, properties.map(({ id }) => propertyFolder(id)));
+    await this.files.purgeStorage(files, [avatarFolder(userId), ...properties.map(({ id }) => propertyFolder(id))]);
   }
 }

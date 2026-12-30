@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res, UseGuards } from '@nestjs/common';
 import {
-  ApiAcceptedResponse, ApiBadRequestResponse, ApiBearerAuth, ApiCookieAuth, ApiNoContentResponse, ApiOkResponse,
-  ApiOperation, ApiTags, ApiTooManyRequestsResponse,
+  ApiAcceptedResponse, ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCookieAuth, ApiCreatedResponse, ApiForbiddenResponse,
+  ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags, ApiTooManyRequestsResponse, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
@@ -14,9 +14,11 @@ import { UsersService } from '../users/users.service';
 import { UserDto } from '../users/user.mapper';
 import { ChangePasswordDto } from '../users/dto/users.dto';
 import { AuthResponseDto, ForgotPasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto/auth.dto';
+import { GoogleAuthDto } from './dto/google.dto';
 import { VerifyEmailDto } from './dto/email.dto';
 import { EmailVerificationService } from './email-verification.service';
 import { AuthService, type AuthSession } from './auth.service';
+import { GoogleAuthService } from './google-auth.service';
 import { PasswordResetService } from './password-reset.service';
 import { clearSessionCookies, REFRESH_COOKIE, setSessionCookies } from './refresh-cookie';
 
@@ -31,6 +33,7 @@ export class AuthController {
     private readonly users: UsersService,
     private readonly passwordReset: PasswordResetService,
     private readonly emails: EmailVerificationService,
+    private readonly google: GoogleAuthService,
   ) {}
 
   @Public()
@@ -50,6 +53,24 @@ export class AuthController {
   @ApiOkResponse({ type: AuthResponseDto })
   async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthResponseDto> {
     return this.respond(await this.auth.login(dto, getRequestMeta(req)), res);
+  }
+
+  /** 200 si la cuenta ya existía; 201 si se acaba de crear. */
+  @Public()
+  @Throttle(AUTH_THROTTLE)
+  @UseGuards(TrustedOriginGuard)
+  @Post('google')
+  @ApiOperation({ summary: 'Inicia sesión o crea la cuenta con el ID token de Google.' })
+  @ApiOkResponse({ type: AuthResponseDto, description: 'Sesión iniciada. También fija la cookie HttpOnly de refresco.' })
+  @ApiCreatedResponse({ type: AuthResponseDto, description: 'Cuenta creada, con el correo confirmado y sin contraseña.' })
+  @ApiUnauthorizedResponse({ description: '`google_token_invalid` o `google_email_unverified` (en `details.reason`).' })
+  @ApiForbiddenResponse({ description: '`google_admin_not_allowed` o `account_blocked` (en `details.reason`).' })
+  @ApiConflictResponse({ description: '`google_signup_required` con `email`, `name` y `picture`, o `google_account_mismatch`.' })
+  @ApiServiceUnavailableResponse({ description: '`google_unavailable` (en `details.reason`): sin configurar o Google no responde.' })
+  async signInWithGoogle(@Body() dto: GoogleAuthDto, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthResponseDto> {
+    const { session, created } = await this.google.authenticate(dto, getRequestMeta(req));
+    res.status(created ? HttpStatus.CREATED : HttpStatus.OK);
+    return this.respond(session, res);
   }
 
   /** Usa la cookie `nido_refresh`; el cliente llama aquí cuando el access token caduca. */

@@ -198,6 +198,17 @@ El JSON de la API no refleja el reparto. Cómo leer, crear y modificar anuncios,
 - **Correo:** puerto `Mailer` con driver `log`; en producción no envía nada hasta elegir proveedor (ver «Correo»).
 - **Cambio de rol:** el rol va en el access token. Cuando un comprador inicia el onboarding pasa a `ADVERTISER` y la respuesta incluye `roleChanged: true`: el frontend debe llamar a `/auth/refresh`.
 
+### Acceso con Google
+
+`POST /auth/google` recibe el ID token de Google Identity Services y responde como `/auth/login`. Contrato: `nido-marketplace/docs/contrato-google-y-foto.md`.
+
+- **Configuración:** `GOOGLE_CLIENT_ID`, el mismo valor que usa el frontend. Vacío = `503 google_unavailable`. No hace falta secreto de cliente ni se guardan tokens de Google.
+- **Verificación (`google-token.verifier.ts`):** firma, caducidad, emisor y que el token se emitió para Nido. Los datos de la persona salen solo del token.
+- **Cuenta nueva:** correo confirmado y sin contraseña (`User.passwordHash = null`, `UserDto.hasPassword = false`). Sin `intent` y `acceptedTermsVersion` responde `409 google_signup_required`. Puede elegir contraseña con el enlace de recuperación.
+- **Cuenta existente con el mismo correo:** se vincula (`User.googleSub`). Si ese correo **no estaba confirmado**, se anulan su contraseña, sus sesiones, sus enlaces y sus avisos push: pudo crearla otra persona para esperar a su dueño.
+- **No entran con Google:** administradores (`google_admin_not_allowed`) y cuentas bloqueadas. Una cuenta vinculada a otra cuenta de Google responde `409 google_account_mismatch`.
+- **Foto:** la de Google se copia solo al crear o vincular la cuenta y si no había otra; se descarga únicamente de `*.googleusercontent.com`. Si falla, la cuenta sigue sin foto.
+
 ### Integración en el frontend (resumen)
 
 ```ts
@@ -229,6 +240,7 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | Método | Ruta | Uso |
 | --- | --- | --- |
 | POST | `/auth/register` · `/auth/login` | Crea sesión (body con access token + cookie). |
+| POST | `/auth/google` | Entra o crea la cuenta con el ID token de Google. |
 | POST | `/auth/refresh` · `/auth/logout` | Rota / revoca la sesión (cookie). |
 | POST | `/auth/password/forgot` | Pide un enlace de recuperación (`{ email }`). Siempre `202`, exista o no la cuenta. |
 | POST | `/auth/password/reset` | Restablece con `{ token, newPassword }` → `204`; `400 invalid_reset_token` si el enlace no vale. |
@@ -250,6 +262,7 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | Método | Ruta | Uso |
 | --- | --- | --- |
 | GET | `/auth/me` · `/users/me` · PATCH `/users/me` | Perfil, región e idioma. |
+| POST · DELETE | `/users/me/avatar` | Sube o cambia la foto de perfil (campo `file`), o la quita. |
 | GET · PATCH `/preferences` · POST `/verification` | `/users/me/email` | Estado de la dirección, preferencias de avisos y nuevo enlace de verificación. |
 | GET · DELETE | `/users/me/export` · `/users/me` | Exporta los datos o elimina la cuenta. |
 | POST | `/auth/password` | Cambia la contraseña y cierra todas las sesiones. |
@@ -388,6 +401,8 @@ pnpm storage:check                                                  # sube, lee 
 - Cambiar de `local` a `cloudinary` no migra los archivos ya subidos: los registros existentes siguen apuntando a su clave. Con la base compartida actual no hay archivos subidos que migrar (las fotos de demostración son URLs externas).
 - Documentos de identidad: son datos personales sensibles. Antes de producción, revise la región de datos de su plan de Cloudinary o use un almacenamiento en Suiza/UE para los privados.
 - El frontend debe permitir imágenes de `res.cloudinary.com` si usa `next/image` (`images.remotePatterns`).
+
+**Fotos de perfil:** JPEG, PNG o WebP de hasta 5 MB. Se guardan en WebP 512 × 512, recortadas al centro y sin metadatos, en `avatars/<id del usuario>/` (nunca el correo ni el nombre del archivo original). Al cambiarla, quitarla o eliminar la cuenta se borra el archivo.
 
 ## Administración de propiedades
 

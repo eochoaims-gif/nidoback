@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import * as argon2 from 'argon2';
+import { PENDING_PASSWORD_HASH } from './password-hash.constants';
 
-/** Cuenta invitada que aún no eligió contraseña. No es un hash Argon2: ninguna contraseña lo verifica. */
-export const PENDING_PASSWORD_HASH = '!pending';
+export { PENDING_PASSWORD_HASH };
 
 /** Hash de contraseñas con Argon2id (parámetros recomendados por OWASP). */
 @Injectable()

@@ -20,6 +20,7 @@ Object.assign(process.env, {
   PUBLIC_MEDIA_BASE_URL: 'http://localhost:4000/media',
   MAIL_DRIVER: 'log',
   // Web Push desactivado aunque `.env` tenga claves.
+  GOOGLE_CLIENT_ID: 'nido-e2e.apps.googleusercontent.com',
   VAPID_PUBLIC_KEY: '',
   VAPID_PRIVATE_KEY: '',
   PAYMENT_DRIVER: 'fake',

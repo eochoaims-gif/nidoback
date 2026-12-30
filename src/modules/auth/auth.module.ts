@@ -10,6 +10,8 @@ import { AccountEmailController } from './account-email.controller';
 import { EmailVerificationService } from './email-verification.service';
 import { AccountController } from './account.controller';
 import { AccountService } from './account.service';
+import { GoogleAuthService } from './google-auth.service';
+import { GoogleTokenVerifier } from './google-token.verifier';
 import { PasswordHasher } from './password-hasher.service';
 import { PasswordResetService } from './password-reset.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -34,7 +36,7 @@ import { TokenService } from './token.service';
     }),
   ],
   controllers: [AuthController, AccountController, AccountEmailController],
-  providers: [AuthService, AccountService, TokenService, PasswordHasher, PasswordResetService, EmailVerificationService, JwtStrategy],
+  providers: [AuthService, AccountService, TokenService, PasswordHasher, PasswordResetService, EmailVerificationService, GoogleTokenVerifier, GoogleAuthService, JwtStrategy],
   exports: [TokenService, PasswordHasher, PasswordResetService, AccountService],
 })
 export class AuthModule {}

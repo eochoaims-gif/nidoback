@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 /** Eventos relevantes para detectar ataques y saber quién hizo qué (OWASP A09, ISO/IEC 25010). */
 export const SECURITY_EVENTS = [
   'login_failed', 'account_locked', 'login_while_locked', 'login_while_blocked',
-  'admin_login', 'refresh_token_reuse', 'session_revoked_token', 'password_changed',
+  'login_success', 'google_linked', 'admin_login', 'refresh_token_reuse', 'session_revoked_token', 'password_changed',
   'password_change_failed', 'password_reset_requested', 'password_reset_completed', 'password_reset_invalid_token',
   'access_forbidden', 'account_deleted', 'account_deleted_by_admin', 'account_deletion_failed',
   'account_data_exported', 'account_blocked', 'account_unblocked', 'admin_invited',

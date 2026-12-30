@@ -8,6 +8,8 @@ export interface ImageOutput {
   quality: number;
   /** Lado mayor máximo en píxeles: las imágenes más grandes se reducen (nunca se amplían). */
   maxDimension: number;
+  /** Recorta al centro y deja un cuadrado exacto de `maxDimension` (amplía si hace falta). Por defecto conserva la proporción. */
+  square?: boolean;
   /** Rechaza imágenes con más píxeles (protege la memoria frente a "bombas de descompresión"). */
   maxInputPixels: number;
 }
@@ -46,7 +48,11 @@ export class ImageOptimizer {
     try {
       result = await sharp(input, { limitInputPixels: output.maxInputPixels, failOn: 'error' })
         .rotate()
-        .resize({ width: output.maxDimension, height: output.maxDimension, fit: 'inside', withoutEnlargement: true })
+        .resize({
+          width: output.maxDimension,
+          height: output.maxDimension,
+          ...(output.square ? { fit: 'cover', position: 'centre' } : { fit: 'inside', withoutEnlargement: true }),
+        })
         .webp({ quality: output.quality, effort: 4 })
         .toBuffer({ resolveWithObject: true });
     } catch (error) {

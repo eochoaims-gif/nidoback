@@ -39,7 +39,10 @@ enum Locale {
 model User {
   id                  String         @id @default(uuid())
   email               String         @unique /// Siempre en minúsculas.
-  passwordHash        String
+  /// null = cuenta creada con Google que aún no eligió contraseña.
+  passwordHash        String?
+  /// Identificador estable de la cuenta de Google vinculada (`sub`); el correo de Google puede cambiar.
+  googleSub           String?        @unique
   name                String
   role                Role           @default(USER)
   intent              RegisterIntent @default(buscar)
@@ -73,7 +76,8 @@ model User {
   favorites               Favorite[]
   notifications           Notification[]
   pushSubscriptions       PushSubscription[]
-  files                   StoredFile[]
+  files                   StoredFile[]            @relation("FileOwner")
+  avatar                  StoredFile?             @relation("UserAvatar")
   termsAcceptances        TermsAcceptance[]
   propertyStatusHistories PropertyStatusHistory[]
   moderationLogs          PropertyModerationLog[]
@@ -152,9 +156,12 @@ model StoredFile {
   originalName String
   mimeType     String
   size         Int
+  /// Cuenta de la que es la foto de perfil. La referencia va en el archivo para no crear un ciclo con `User`.
+  avatarOfId   String?        @unique
   createdAt    DateTime       @default(now()) @db.Timestamptz(3)
 
-  owner                User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner                User                  @relation("FileOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  avatarOf             User?                 @relation("UserAvatar", fields: [avatarOfId], references: [id], onDelete: Cascade)
   propertyMedia        PropertyMedia?
   verificationDocument VerificationDocument?
 

@@ -73,6 +73,7 @@ export class AdminUserDto {
   @ApiProperty() name!: string;
   @ApiProperty({ enum: Role }) role!: Role;
   @ApiProperty({ type: String, nullable: true }) phone!: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'URL pública de la foto de perfil; null = sin foto.' }) avatarUrl!: string | null;
   @ApiProperty() createdAt!: string;
   @ApiProperty({ type: String, nullable: true, description: 'Fecha del bloqueo; null = activa.' }) blockedAt!: string | null;
   @ApiProperty({ type: String, nullable: true }) blockedReason!: string | null;

@@ -1,10 +1,12 @@
 import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
-import { AdvertiserKind, EmailKind, Prisma, RegisterIntent, Role, VerificationStatus, type User } from '../../generated/prisma/client';
+import { EmailKind, Prisma, Role } from '../../generated/prisma/client';
 import type { RequestMeta } from '../../common/utils/request-meta';
 import { PrismaService } from '../../prisma/prisma.service';
-import { fromApiLocale, toUserDto } from '../users/user.mapper';
-import type { AuthResponseDto, LoginDto, RegisterDto, RegisterProfile } from './dto/auth.dto';
+import { userInclude, type UserWithAvatar } from '../users/user.mapper';
+import { UsersService } from '../users/users.service';
+import type { AuthResponseDto, LoginDto, RegisterDto } from './dto/auth.dto';
 import { MailQueue } from '../mail/mail-queue.service';
+import { newAccountData } from './new-account';
 import { PasswordHasher } from './password-hasher.service';
 import { assertAcceptablePassword } from '../../common/security/password-policy';
 import { SecurityEvents } from '../../common/security/security-events.service';
@@ -14,12 +16,6 @@ export interface AuthSession {
   body: AuthResponseDto;
   refresh: IssuedRefreshToken;
 }
-
-const PROFILE_TO_KIND: Record<RegisterProfile, AdvertiserKind> = {
-  particular: AdvertiserKind.owner,
-  representante: AdvertiserKind.representative,
-  inmobiliaria: AdvertiserKind.agency,
-};
 
 /** Fallos seguidos antes de bloquear la cuenta y duración del bloqueo (OWASP ASVS 2.2.1). */
 const LOGIN_MAX_FAILURES = 5;
@@ -33,6 +29,7 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly security: SecurityEvents,
     private readonly mail: MailQueue,
+    private readonly users: UsersService,
   ) {}
 
   async register(dto: RegisterDto, meta: RequestMeta): Promise<AuthSession> {
@@ -40,33 +37,11 @@ export class AuthService {
     if (existing) throw new ConflictException({ code: 'EMAIL_TAKEN', message: 'Ya existe una cuenta con ese correo.' });
 
     assertAcceptablePassword(dto.password, { email: dto.email, name: dto.name });
-    const publishes = dto.intent !== RegisterIntent.buscar;
     const passwordHash = await this.hasher.hash(dto.password);
 
     const user = await this.prisma.user.create({
-      data: {
-        email: dto.email,
-        name: dto.name,
-        passwordHash,
-        intent: dto.intent,
-        role: publishes ? Role.ADVERTISER : Role.USER,
-        region: dto.region ?? '',
-        language: fromApiLocale(dto.language ?? 'es'),
-        phone: dto.phone ?? null,
-        termsAcceptances: dto.acceptedTermsVersion ? { create: { version: dto.acceptedTermsVersion } } : undefined,
-        // Equivale a `seedAdvertiserDemo`: preselecciona el tipo sin verificar identidad.
-        advertiser: publishes && dto.profile
-          ? {
-              create: {
-                kind: PROFILE_TO_KIND[dto.profile],
-                legalName: dto.name,
-                representativeName: dto.name,
-                contactEmail: dto.email,
-                verificationStatus: VerificationStatus.draft,
-              },
-            }
-          : undefined,
-      },
+      data: { ...newAccountData(dto), passwordHash },
+      include: userInclude,
     }).catch((error: unknown) => {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException({ code: 'EMAIL_TAKEN', message: 'Ya existe una cuenta con ese correo.' });
@@ -86,7 +61,7 @@ export class AuthService {
    * respuesta es idéntica a la de una contraseña incorrecta, para no revelar qué cuentas existen.
    */
   async login(dto: LoginDto, meta: RequestMeta): Promise<AuthSession> {
-    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email }, include: userInclude });
     const locked = Boolean(user?.lockedUntil && user.lockedUntil.getTime() > Date.now());
     // Se verifica siempre (con un hash ficticio si no existe o está bloqueada): mismo tiempo de respuesta.
     const valid = await this.hasher.verify(locked ? null : (user?.passwordHash ?? null), dto.password);
@@ -131,7 +106,7 @@ export class AuthService {
       throw new UnauthorizedException({ code: 'INVALID_REFRESH_TOKEN', message: 'La sesión no es válida o ha expirado.' });
     }
     const { userId, refresh } = await this.tokens.rotateRefreshToken(refreshToken, meta);
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, include: userInclude });
     if (!user) {
       await this.tokens.revokeAllForUser(userId);
       throw new UnauthorizedException({ code: 'INVALID_REFRESH_TOKEN', message: 'La sesión no es válida o ha expirado.' });
@@ -167,22 +142,23 @@ export class AuthService {
     if (refreshToken) await this.tokens.revokeByToken(refreshToken);
   }
 
-  private async createSession(user: User, meta: RequestMeta): Promise<AuthSession> {
+  /** Abre la sesión de una cuenta que ya demostró quién es. */
+  async createSession(user: UserWithAvatar, meta: RequestMeta): Promise<AuthSession> {
     const refresh = await this.tokens.issueRefreshToken(user.id, meta);
     return { body: await this.buildBody(user), refresh };
   }
 
-  private async buildBody(user: User): Promise<AuthResponseDto> {
+  private async buildBody(user: UserWithAvatar): Promise<AuthResponseDto> {
     const accessToken = await this.tokens.signAccessToken(user);
     return {
       accessToken,
       tokenType: 'Bearer',
       expiresIn: this.tokens.accessTokenExpiresIn(accessToken),
-      user: toUserDto(user),
+      user: this.users.toDto(user),
     };
   }
 }
 
-function accountBlocked(): ForbiddenException {
+export function accountBlocked(): ForbiddenException {
   return new ForbiddenException({ code: 'ACCOUNT_BLOCKED', message: 'Esta cuenta está bloqueada. Contacte con el soporte.' });
 }
