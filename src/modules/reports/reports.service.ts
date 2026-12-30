@@ -67,7 +67,7 @@ export class ReportsService {
   }
 
   async stats(): Promise<{ open: number; resolved: number }> {
-    const [open, total] = await this.prisma.$transaction([
+    const [open, total] = await Promise.all([
       this.prisma.propertyReportCase.count({ where: { status: ReportCaseStatus.open } }),
       this.prisma.propertyReportCase.count(),
     ]);
@@ -81,7 +81,7 @@ export class ReportsService {
       ...(query.reason ? { reports: { some: { reason: query.reason } } } : {}),
       ...(contains ? { OR: [{ propertyTitle: contains }, { property: { OR: [{ title: contains }, { city: contains }] } }, { owner: { OR: [{ name: contains }, { email: contains }] } }] } : {}),
     };
-    const [rows, total] = await this.prisma.$transaction([
+    const [rows, total] = await Promise.all([
       this.prisma.propertyReportCase.findMany({
         where,
         include: caseInclude,

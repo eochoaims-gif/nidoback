@@ -261,7 +261,7 @@ export class AdvertisersService {
       createdAt: { createdAt: sort },
       propertiesCount: { user: { properties: { _count: sort } } },
     };
-    const [items, total] = await this.prisma.$transaction([
+    const [items, total] = await Promise.all([
       this.prisma.advertiserProfile.findMany({
         where,
         orderBy: [orderBy[query.sortBy as keyof typeof orderBy], { userId: 'asc' }],

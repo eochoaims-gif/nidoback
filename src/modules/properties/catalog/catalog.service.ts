@@ -37,7 +37,7 @@ export class CatalogService {
     const skip = (dto.page - 1) * dto.pageSize;
 
     if (!polygon) {
-      const [items, total] = await this.prisma.$transaction([
+      const [items, total] = await Promise.all([
         this.prisma.property.findMany({ where, orderBy, skip, take: dto.pageSize, include: propertyInclude }),
         this.prisma.property.count({ where }),
       ]);

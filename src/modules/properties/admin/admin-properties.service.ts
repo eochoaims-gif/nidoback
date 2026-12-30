@@ -79,7 +79,7 @@ export class AdminPropertiesService {
 
   async list(query: AdminPropertiesQueryDto): Promise<Paginated<AdminPropertyListItemDto>> {
     const where = buildAdminPropertiesWhere(query);
-    const [rows, total] = await this.prisma.$transaction([
+    const [rows, total] = await Promise.all([
       this.prisma.property.findMany({
         where,
         orderBy: buildAdminPropertiesOrderBy(query.sortBy, query.sortOrder),
@@ -177,7 +177,7 @@ export class AdminPropertiesService {
 
   async previewBulk(dto: BulkPreviewDto): Promise<BulkPreviewResultDto> {
     const where = this.selectionWhere(dto.selection);
-    const [matched, eligible] = await this.prisma.$transaction([
+    const [matched, eligible] = await Promise.all([
       this.prisma.property.count({ where }),
       this.prisma.property.count({ where: { AND: [where, eligibleWhere(dto.action)] } }),
     ]);

@@ -36,7 +36,7 @@ export class AdminUsersService {
         ? { OR: [{ name: { contains: query.q, mode: 'insensitive' } }, { email: { contains: query.q, mode: 'insensitive' } }] }
         : {}),
     };
-    const [rows, total] = await this.prisma.$transaction([
+    const [rows, total] = await Promise.all([
       this.prisma.user.findMany({
         where,
         select: userSelect,
@@ -51,7 +51,7 @@ export class AdminUsersService {
   }
 
   async stats(): Promise<AdminUserStatsDto> {
-    const [total, roles, blocked, invitationPending] = await this.prisma.$transaction([
+    const [total, roles, blocked, invitationPending] = await Promise.all([
       this.prisma.user.count(),
       this.prisma.user.groupBy({ by: ['role'], _count: { _all: true }, orderBy: { role: 'asc' } }),
       this.prisma.user.count({ where: { blockedAt: { not: null } } }),

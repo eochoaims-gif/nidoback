@@ -172,6 +172,7 @@ El JSON de la API no refleja el reparto. Cómo leer, crear y modificar anuncios,
 - La API sigue el contrato del frontend (`src/services/properties/contracts.ts`): códigos en inglés para operación (`sale`, `rent`, `both`), tipo (`house`, `apartment`, `loft`, `penthouse`), comodidades (`balcony`, `pool`…) y orden (`relevance`, `newest`, `price_asc`, `price_desc`, `area_desc`). La BD guarda los valores en español; `modules/properties/contract-codes.ts` es el único punto de conversión.
 - **Tipos publicables:** solo casa, apartamento, loft y penthouse. `land`/`commercial` existen en el modelo, con sus reglas de validación, pero la API no los acepta todavía.
 - **Validación por tipo:** un dato que el tipo de inmueble no admite responde `422 field_not_applicable` con `details.fields`; `0`, `null` y vacío significan «sin dato».
+- **Listados:** la página y el recuento se leen a la vez con `Promise.all`, sin `$transaction`: Prisma cancela las transacciones a los 5 s y, con una conexión lenta, el listado fallaba. `$transaction` queda para lo que escribe.
 - `GET /properties` acepta `operation`, `city`, `area` (polígono), `bbox`, `type` (CSV), `minPrice`, `maxPrice`, `minBedrooms`, `minBathrooms`, `amenities` (CSV), `featured`, `sort`, `ids` (≤ 100), `page` y `pageSize` (≤ 100). Respuesta paginada: `{ items, total, page, pageSize, totalPages }`.
 - **Ids de propiedad:** los anuncios nuevos usan UUID; el catálogo de demostración conserva ids cortos (`n001`…). Las rutas con `:id` de propiedad (administración, anunciante y favoritos) aceptan ambos formatos mediante `ParsePropertyIdPipe` y rechazan cualquier otro con `400 invalid_property_id`. Los demás ids (usuarios, medios, notificaciones) siguen exigiendo UUID.
 - `GET /properties/map-points` devuelve marcadores ligeros (≤ 1000, coordenadas redondeadas) con los mismos filtros, para que el mapa no descargue fichas completas.
@@ -189,7 +190,7 @@ El JSON de la API no refleja el reparto. Cómo leer, crear y modificar anuncios,
 
 - **Rotación:** cada `POST /auth/refresh` invalida el token usado y emite otro.
 - **Detección de robo:** reutilizar un refresh ya rotado revoca toda la sesión (familia).
-- **CSRF:** las rutas con cookie verifican `Origin` contra `CORS_ORIGINS`.
+- **CSRF:** las rutas con cookie verifican `Origin` contra `CORS_ORIGINS`. Para iniciar sesión desde Swagger en local, la lista debe incluir también `http://localhost:4000` (ya está en `.env.example`).
 - **Indicador de sesión:** junto al refresh se emite `nido_auth` (`HttpOnly`, `SameSite=Lax`, `Path=/`, valor = rol). **No es una credencial**: solo permite que `src/proxy.ts` redirija pronto a `/login` en `/dashboard` y `/admin`. La autorización real la hacen siempre los guards de la API. Con frontend y API en subdominios distintos, defina `COOKIE_DOMAIN`.
 - **Contraseñas:** Argon2id (parámetros OWASP); el login tarda lo mismo exista o no el correo.
 - **Fuerza bruta:** 10 intentos/min por IP en registro, login y cambio de contraseña (120/min global).

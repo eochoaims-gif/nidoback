@@ -89,7 +89,7 @@ export class NotificationsService {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { notificationsSeenAt: true } });
     const seenAt = user?.notificationsSeenAt ?? null;
     const newer = { userId, ...UNREAD, ...(seenAt ? { createdAt: { gt: seenAt } } : {}) } satisfies Prisma.NotificationWhereInput;
-    const [unreadCount, newSinceCount, latest] = await this.prisma.$transaction([
+    const [unreadCount, newSinceCount, latest] = await Promise.all([
       this.prisma.notification.count({ where: { userId, ...UNREAD } }),
       this.prisma.notification.count({ where: newer }),
       this.prisma.notification.findFirst({ where: newer, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }),
@@ -112,7 +112,7 @@ export class NotificationsService {
       ...(query.view === 'archived' ? { archivedAt: { not: null } } : query.view === 'all' ? {} : { archivedAt: null }),
       ...(query.view === 'unread' ? { readAt: null } : {}),
     };
-    const [items, total] = await this.prisma.$transaction([
+    const [items, total] = await Promise.all([
       this.prisma.notification.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],

@@ -26,7 +26,7 @@ export class AdminSecurityEventsController {
         ...(query.to ? [{ createdAt: rangeEnd(query.to) }] : []),
       ],
     };
-    const [rows, total] = await this.prisma.$transaction([
+    const [rows, total] = await Promise.all([
       this.prisma.securityAuditLog.findMany({
         where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (query.page - 1) * query.pageSize, take: query.pageSize,
       }),

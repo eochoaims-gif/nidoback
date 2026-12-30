@@ -108,7 +108,7 @@ export class OrdersService {
       ...(query.status?.length ? { status: { in: query.status } } : {}),
       ...(query.propertyId ? { propertyId: query.propertyId } : {}),
     };
-    const [orders, total] = await this.prisma.$transaction([
+    const [orders, total] = await Promise.all([
       this.prisma.order.findMany({ where, orderBy: { number: 'desc' }, skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
       this.prisma.order.count({ where }),
     ]);
@@ -183,7 +183,7 @@ export class OrdersService {
       ...(query.orderId ? { orderId: query.orderId } : {}),
       AND: [...(query.from ? [{ receivedAt: { gte: rangeStart(query.from) } }] : []), ...(query.to ? [{ receivedAt: rangeEnd(query.to) }] : [])],
     };
-    const [events, total] = await this.prisma.$transaction([
+    const [events, total] = await Promise.all([
       this.prisma.paymentEvent.findMany({
         where,
         include: { order: { select: { id: true, number: true, providerReference: true } } },
@@ -215,7 +215,7 @@ export class OrdersService {
       ],
     };
     const orderBy = query.sortBy === 'paidAt' ? { paidAt: { sort: query.sortOrder, nulls: 'last' as const } } : { [query.sortBy]: query.sortOrder };
-    const [orders, total] = await this.prisma.$transaction([
+    const [orders, total] = await Promise.all([
       this.prisma.order.findMany({
         where, include: { user: buyerSelect }, orderBy: [orderBy, { number: query.sortOrder }], skip: (query.page - 1) * query.pageSize, take: query.pageSize,
       }),

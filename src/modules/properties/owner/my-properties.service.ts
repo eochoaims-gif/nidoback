@@ -62,7 +62,7 @@ export class MyPropertiesService {
       title: [{ title: 'asc' as const }],
       price: [{ salePrice: { sort: 'desc' as const, nulls: 'last' as const } }, { rentPrice: { sort: 'desc' as const, nulls: 'last' as const } }],
     }[query.sort];
-    const [items, total] = await this.prisma.$transaction([
+    const [items, total] = await Promise.all([
       this.prisma.property.findMany({
         where,
         orderBy: [...orderBy, { id: 'asc' }],
