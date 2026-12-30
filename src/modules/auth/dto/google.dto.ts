@@ -1,6 +1,7 @@
 import { ApiProperty, IntersectionType, PartialType, PickType } from '@nestjs/swagger';
-import { IsIn, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { IsIn, ValidateIf } from 'class-validator';
 import { RegisterIntent } from '../../../generated/prisma/client';
+import { IsGoogleCredential } from './google-credential.decorator';
 import { REGISTER_PROFILES, RegisterDto, type RegisterProfile } from './auth.dto';
 
 /** Mismas reglas que en `/auth/register`; solo se usan si hay que crear la cuenta. */
@@ -8,9 +9,7 @@ class GoogleSignupDto extends PartialType(PickType(RegisterDto, ['name', 'intent
 
 class GoogleCredentialDto {
   @ApiProperty({ description: 'ID token que devuelve Google Identity Services.' })
-  @IsString()
-  @MaxLength(4096)
-  @Matches(/^[\w-]+\.[\w-]+\.[\w-]+$/, { message: 'credential debe ser el ID token de Google' })
+  @IsGoogleCredential()
   credential!: string;
 
   @ApiProperty({ required: false, enum: REGISTER_PROFILES, description: 'Obligatorio si intent ≠ buscar.' })

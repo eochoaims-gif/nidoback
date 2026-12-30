@@ -206,6 +206,12 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "401": {
+            "description": "`invalid_credentials`, `google_token_invalid` o `google_wrong_account` (en `details.reason`)."
+          },
+          "409": {
+            "description": "`password_already_set`: con contraseña no vale `googleCredential`."
           }
         },
         "security": [
@@ -213,7 +219,7 @@
             "bearer": []
           }
         ],
-        "summary": "Tras cambiar la contraseña el cliente debe iniciar sesión de nuevo.",
+        "summary": "Cambia la contraseña con la actual, o elige la primera confirmando con Google.",
         "tags": [
           "auth"
         ]
@@ -347,7 +353,7 @@
             "bearer": []
           }
         ],
-        "summary": "Elimina la cuenta y todos sus datos y archivos. Pide la contraseña. 403 admin_account para administradores.",
+        "summary": "Elimina la cuenta y todos sus datos y archivos. Pide la contraseña o una confirmación con Google. 403 admin_account para administradores.",
         "tags": [
           "users"
         ]
@@ -6454,8 +6460,6 @@
         "properties": {
           "credential": {
             "type": "string",
-            "maxLength": 4096,
-            "pattern": "^[\\w-]+\\.[\\w-]+\\.[\\w-]+$",
             "description": "ID token que devuelve Google Identity Services."
           },
           "profile": {
@@ -6519,7 +6523,12 @@
           "currentPassword": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Obligatoria si no se envía `googleCredential`."
+          },
+          "googleCredential": {
+            "type": "string",
+            "description": "Solo para la primera contraseña de una cuenta de Google: su ID token, emitido hace menos de 10 minutos."
           },
           "newPassword": {
             "type": "string",
@@ -6528,7 +6537,6 @@
           }
         },
         "required": [
-          "currentPassword",
           "newPassword"
         ]
       },
@@ -6587,12 +6595,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256,
-            "description": "Contraseña actual, para confirmar la eliminación."
+            "description": "Contraseña actual. Obligatoria si no se envía `googleCredential`."
+          },
+          "googleCredential": {
+            "type": "string",
+            "description": "ID token de la cuenta de Google vinculada, emitido hace menos de 10 minutos."
           }
-        },
-        "required": [
-          "password"
-        ]
+        }
       },
       "UpdateEmailPreferencesDto": {
         "type": "object",

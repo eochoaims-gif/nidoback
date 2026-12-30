@@ -2,10 +2,11 @@ import { ConflictException, ForbiddenException, Injectable, UnauthorizedExceptio
 import { EmailKind, Prisma, Role } from '../../generated/prisma/client';
 import type { RequestMeta } from '../../common/utils/request-meta';
 import { PrismaService } from '../../prisma/prisma.service';
-import { userInclude, type UserWithAvatar } from '../users/user.mapper';
+import { hasPassword, userInclude, type UserWithAvatar } from '../users/user.mapper';
 import { UsersService } from '../users/users.service';
 import type { AuthResponseDto, LoginDto, RegisterDto } from './dto/auth.dto';
 import { MailQueue } from '../mail/mail-queue.service';
+import { IdentityConfirmation, type IdentityProof } from './identity-confirmation.service';
 import { newAccountData } from './new-account';
 import { PasswordHasher } from './password-hasher.service';
 import { assertAcceptablePassword } from '../../common/security/password-policy';
@@ -30,6 +31,7 @@ export class AuthService {
     private readonly security: SecurityEvents,
     private readonly mail: MailQueue,
     private readonly users: UsersService,
+    private readonly identity: IdentityConfirmation,
   ) {}
 
   async register(dto: RegisterDto, meta: RequestMeta): Promise<AuthSession> {
@@ -119,19 +121,25 @@ export class AuthService {
     return { body: await this.buildBody(user), refresh };
   }
 
-  /** Cambia la contraseña y cierra todas las sesiones abiertas (revoca los refresh tokens). */
-  async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+  /**
+   * Cambia la contraseña y cierra todas las sesiones abiertas (revoca los refresh tokens).
+   * La confirmación con Google solo sirve para elegir la primera: después se pide la actual.
+   */
+  async changePassword(userId: string, proof: IdentityProof, newPassword: string): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    if (!(await this.hasher.verify(user.passwordHash, currentPassword))) {
+    if (proof.googleCredential !== undefined && hasPassword(user)) throw passwordAlreadySet();
+    await this.identity.confirm(user, proof, 'La contraseña actual no es correcta.').catch((error: unknown) => {
       this.security.record('password_change_failed', { userId });
-      throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'La contraseña actual no es correcta.' });
-    }
+      throw error;
+    });
     assertAcceptablePassword(newPassword, { email: user.email, name: user.name, admin: user.role === Role.ADMIN });
     // `tokenVersion` revoca al instante los access tokens ya emitidos (también el de esta sesión).
-    await this.prisma.user.update({
-      where: { id: userId },
+    const { count } = await this.prisma.user.updateMany({
+      // La contraseña comprobada debe seguir siendo la misma: otra petición pudo cambiarla entretanto.
+      where: { id: userId, passwordHash: user.passwordHash },
       data: { passwordHash: await this.hasher.hash(newPassword), tokenVersion: { increment: 1 } },
     });
+    if (count === 0) throw passwordAlreadySet();
     this.security.record('password_changed', { userId });
     await this.tokens.revokeAllForUser(userId);
     // Un enlace de recuperación pedido antes ya no debe servir.
@@ -157,6 +165,10 @@ export class AuthService {
       user: this.users.toDto(user),
     };
   }
+}
+
+function passwordAlreadySet(): ConflictException {
+  return new ConflictException({ code: 'PASSWORD_ALREADY_SET', message: 'La cuenta ya tiene contraseña: indique la actual.' });
 }
 
 export function accountBlocked(): ForbiddenException {

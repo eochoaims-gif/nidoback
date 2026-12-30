@@ -30,11 +30,11 @@ export class AccountController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
-    summary: 'Elimina la cuenta y todos sus datos y archivos. Pide la contraseña. 403 admin_account para administradores.',
+    summary: 'Elimina la cuenta y todos sus datos y archivos. Pide la contraseña o una confirmación con Google. 403 admin_account para administradores.',
   })
   @ApiNoContentResponse()
   async delete(@CurrentUser() user: AuthenticatedUser, @Body() dto: DeleteAccountDto, @Res({ passthrough: true }) res: Response): Promise<void> {
-    await this.account.delete(user.id, dto.password);
+    await this.account.delete(user.id, dto);
     clearSessionCookies(res);
   }
 }

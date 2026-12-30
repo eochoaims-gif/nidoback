@@ -12,6 +12,7 @@ export interface GoogleIdentity {
   emailVerified: boolean;
   name: string | null;
   picture: string | null;
+  issuedAt: Date;
 }
 
 /** Comprueba la firma, la caducidad, el emisor y que el token se emitió para Nido. */
@@ -49,6 +50,7 @@ export class GoogleTokenVerifier {
       emailVerified: payload.email_verified === true,
       name: payload.name?.trim() || null,
       picture: payload.picture ?? null,
+      issuedAt: new Date(payload.iat * 1000),
     };
   }
 }

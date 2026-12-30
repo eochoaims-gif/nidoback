@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { E164, NormalizePhone } from '../../../common/utils/phone';
 import { Trim } from '../../../common/utils/transformers';
+import { IsGoogleCredential } from '../../auth/dto/google-credential.decorator';
 import { API_LOCALES, type ApiLocale } from '../user.mapper';
 
 export class UpdateMeDto {
@@ -34,11 +35,17 @@ export class UpdateMeDto {
 }
 
 export class ChangePasswordDto {
-  @ApiProperty()
+  @ApiPropertyOptional({ description: 'Obligatoria si no se envía `googleCredential`.' })
+  @ValidateIf((dto: ChangePasswordDto) => dto.googleCredential === undefined)
   @IsString()
   @MinLength(1)
   @MaxLength(128)
-  currentPassword!: string;
+  currentPassword?: string;
+
+  @ApiPropertyOptional({ description: 'Solo para la primera contraseña de una cuenta de Google: su ID token, emitido hace menos de 10 minutos.' })
+  @ValidateIf((dto: ChangePasswordDto) => dto.googleCredential !== undefined)
+  @IsGoogleCredential()
+  googleCredential?: string;
 
   @ApiProperty({ minLength: 8 })
   @IsString()

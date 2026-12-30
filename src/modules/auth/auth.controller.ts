@@ -110,6 +110,9 @@ export class AuthController {
   /** Tras cambiar la contraseña el cliente debe iniciar sesión de nuevo. */
   @Post('password')
   @Throttle(AUTH_THROTTLE)
+  @ApiOperation({ summary: 'Cambia la contraseña con la actual, o elige la primera confirmando con Google.' })
+  @ApiUnauthorizedResponse({ description: '`invalid_credentials`, `google_token_invalid` o `google_wrong_account` (en `details.reason`).' })
+  @ApiConflictResponse({ description: '`password_already_set`: con contraseña no vale `googleCredential`.' })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth()
   async changePassword(
@@ -117,7 +120,7 @@ export class AuthController {
     @Body() dto: ChangePasswordDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    await this.auth.changePassword(user.id, dto.currentPassword, dto.newPassword);
+    await this.auth.changePassword(user.id, { password: dto.currentPassword, googleCredential: dto.googleCredential }, dto.newPassword);
     clearSessionCookies(res);
   }
 

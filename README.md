@@ -204,8 +204,9 @@ El JSON de la API no refleja el reparto. Cómo leer, crear y modificar anuncios,
 
 - **Configuración:** `GOOGLE_CLIENT_ID`, el mismo valor que usa el frontend. Vacío = `503 google_unavailable`. No hace falta secreto de cliente ni se guardan tokens de Google.
 - **Verificación (`google-token.verifier.ts`):** firma, caducidad, emisor y que el token se emitió para Nido. Los datos de la persona salen solo del token.
-- **Cuenta nueva:** correo confirmado y sin contraseña (`User.passwordHash = null`, `UserDto.hasPassword = false`). Sin `intent` y `acceptedTermsVersion` responde `409 google_signup_required`. Puede elegir contraseña con el enlace de recuperación.
+- **Cuenta nueva:** correo confirmado y sin contraseña (`User.passwordHash = null`, `UserDto.hasPassword = false`). Sin `intent` y `acceptedTermsVersion` responde `409 google_signup_required`. Puede elegir contraseña con el enlace de recuperación o confirmando con Google.
 - **Cuenta existente con el mismo correo:** se vincula (`User.googleSub`). Si ese correo **no estaba confirmado**, se anulan su contraseña, sus sesiones, sus enlaces y sus avisos push: pudo crearla otra persona para esperar a su dueño.
+- **Confirmar la identidad (`identity-confirmation.service.ts`):** `DELETE /users/me` y `POST /auth/password` admiten `googleCredential` en lugar de la contraseña. Debe ser de la cuenta de Google vinculada (`401 google_wrong_account`) y tener menos de 10 minutos (`401 google_token_invalid`). En la contraseña solo sirve para elegir la primera (`409 password_already_set`).
 - **No entran con Google:** administradores (`google_admin_not_allowed`) y cuentas bloqueadas. Una cuenta vinculada a otra cuenta de Google responde `409 google_account_mismatch`.
 - **Foto:** la de Google se copia solo al crear o vincular la cuenta y si no había otra; se descarga únicamente de `*.googleusercontent.com`. Si falla, la cuenta sigue sin foto.
 
@@ -265,7 +266,7 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | POST · DELETE | `/users/me/avatar` | Sube o cambia la foto de perfil (campo `file`), o la quita. |
 | GET · PATCH `/preferences` · POST `/verification` | `/users/me/email` | Estado de la dirección, preferencias de avisos y nuevo enlace de verificación. |
 | GET · DELETE | `/users/me/export` · `/users/me` | Exporta los datos o elimina la cuenta. |
-| POST | `/auth/password` | Cambia la contraseña y cierra todas las sesiones. |
+| POST | `/auth/password` | Cambia la contraseña (`currentPassword`) o elige la primera de una cuenta de Google (`googleCredential`), y cierra todas las sesiones. |
 | GET · POST `sync` · PUT/DELETE `:propertyId` | `/me/favorites` | Favoritos. |
 | GET · PATCH | `/me/advertiser` | Onboarding del anunciante (convierte al usuario en anunciante). |
 | POST · GET `:kind/file` · DELETE `:kind` | `/me/advertiser/documents` | Documentos de verificación (privados). |
@@ -465,7 +466,7 @@ Contrato para el frontend: [docs/contrato-correo.md](docs/contrato-correo.md).
 ## Cuenta: exportación y eliminación (nLPD / RGPD)
 
 - `GET /users/me/export`: descarga en JSON todos los datos de la cuenta (perfil, aceptaciones de los términos, anunciante, anuncios con sus archivos, favoritos, notificaciones y sesiones). Nunca incluye secretos. Los documentos privados aparecen sin enlace.
-- `DELETE /users/me { password }`: elimina la cuenta y, en cascada, anuncios, fotos, vídeos, documentos, favoritos, notificaciones y sesiones, y borra los archivos del almacenamiento. Pide la contraseña y comprueba el origen. Un administrador no puede borrarse desde aquí (403 `admin_account`).
+- `DELETE /users/me { password }` o `{ googleCredential }`: elimina la cuenta y, en cascada, anuncios, fotos, vídeos, documentos, favoritos, notificaciones y sesiones, y borra los archivos del almacenamiento. Pide la contraseña (o una confirmación con Google) y comprueba el origen. Un administrador no puede borrarse desde aquí (403 `admin_account`).
 
 ### Aceptación de los términos
 

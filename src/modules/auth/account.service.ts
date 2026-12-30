@@ -1,11 +1,11 @@
-import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Role } from '../../generated/prisma/client';
 import { SecurityEvents } from '../../common/security/security-events.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { recordInclude, toFullProperty } from '../properties/property-record';
 import { FilesService } from '../storage/files.service';
 import { avatarFolder, propertyFolder } from '../storage/upload-policies';
-import { PasswordHasher } from './password-hasher.service';
+import { IdentityConfirmation, type IdentityProof } from './identity-confirmation.service';
 
 /** Versión del formato de exportación (cambiar si cambia la estructura). */
 export const EXPORT_FORMAT_VERSION = 1;
@@ -19,7 +19,7 @@ export class AccountService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly files: FilesService,
-    private readonly hasher: PasswordHasher,
+    private readonly identity: IdentityConfirmation,
     private readonly security: SecurityEvents,
   ) {}
 
@@ -99,15 +99,15 @@ export class AccountService {
 
   /**
    * Elimina la cuenta y todos sus datos (anuncios, fotos, documentos, favoritos, notificaciones, sesiones).
-   * Pide la contraseña actual. Un administrador no puede borrarse a sí mismo desde la API (evita dejar
+   * Pide la contraseña actual o, si está vinculada, una confirmación con Google. Un administrador no puede borrarse a sí mismo desde la API (evita dejar
    * la plataforma sin administración): debe hacerlo otro administrador o el soporte técnico.
    */
-  async delete(userId: string, password: string): Promise<void> {
+  async delete(userId: string, proof: IdentityProof): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    if (!(await this.hasher.verify(user.passwordHash, password))) {
+    await this.identity.confirm(user, proof, 'La contraseña no es correcta.').catch((error: unknown) => {
       this.security.record('account_deletion_failed', { userId });
-      throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'La contraseña no es correcta.' });
-    }
+      throw error;
+    });
     if (user.role === Role.ADMIN) {
       throw new ForbiddenException({ code: 'ADMIN_ACCOUNT', message: 'Una cuenta de administrador no puede eliminarse desde aquí.' });
     }

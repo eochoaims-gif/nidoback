@@ -1,10 +1,18 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsString, MaxLength, MinLength } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { IsGoogleCredential } from './google-credential.decorator';
 
+/** Hace falta una de las dos: la contraseña o la confirmación con Google. */
 export class DeleteAccountDto {
-  @ApiProperty({ description: 'Contraseña actual, para confirmar la eliminación.' })
+  @ApiPropertyOptional({ description: 'Contraseña actual. Obligatoria si no se envía `googleCredential`.' })
+  @ValidateIf((dto: DeleteAccountDto) => dto.googleCredential === undefined)
   @IsString()
   @MinLength(1)
   @MaxLength(256)
-  password!: string;
+  password?: string;
+
+  @ApiPropertyOptional({ description: 'ID token de la cuenta de Google vinculada, emitido hace menos de 10 minutos.' })
+  @ValidateIf((dto: DeleteAccountDto) => dto.googleCredential !== undefined)
+  @IsGoogleCredential()
+  googleCredential?: string;
 }
