@@ -17,6 +17,7 @@ export interface UploadPolicy extends UploadRules {
 
 const MB = 1024 * 1024;
 
+/** Toda política que admita imágenes las guarda en WebP y sin metadatos (`imageOutput`). Lo comprueba `upload-policies.spec.ts`. */
 export const UploadPolicies = {
   propertyImage: {
     visibility: FileVisibility.public,
@@ -46,6 +47,8 @@ export const UploadPolicies = {
     visibility: FileVisibility.private,
     maxBytes: 15 * MB,
     allowed: { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png' },
+    // Más calidad y tamaño que las fotos: hay que poder leer la letra pequeña. Los PDF no cambian.
+    imageOutput: { format: 'webp', quality: 92, maxDimension: 4000, maxInputPixels: 50_000_000 },
   },
 } as const satisfies Record<string, UploadRules & { folder?: string }>;
 
