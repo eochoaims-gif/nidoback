@@ -6309,7 +6309,8 @@
               "es",
               "en",
               "de-CH",
-              "fr"
+              "fr",
+              "it"
             ],
             "type": "string",
             "default": "es"
@@ -6371,7 +6372,8 @@
               "es",
               "en",
               "de-CH",
-              "fr"
+              "fr",
+              "it"
             ]
           },
           "phone": {
@@ -6495,7 +6497,8 @@
               "es",
               "en",
               "de-CH",
-              "fr"
+              "fr",
+              "it"
             ],
             "type": "string",
             "default": "es"
@@ -6633,7 +6636,8 @@
               "es",
               "en",
               "de-CH",
-              "fr"
+              "fr",
+              "it"
             ],
             "type": "string"
           },
@@ -6686,6 +6690,9 @@
             "$ref": "#/components/schemas/PlanLocaleContentDto"
           },
           "fr": {
+            "$ref": "#/components/schemas/PlanLocaleContentDto"
+          },
+          "it": {
             "$ref": "#/components/schemas/PlanLocaleContentDto"
           }
         },
@@ -9340,6 +9347,9 @@
           },
           "fr": {
             "$ref": "#/components/schemas/ServiceTextDto"
+          },
+          "it": {
+            "$ref": "#/components/schemas/ServiceTextDto"
           }
         },
         "required": [
@@ -9491,7 +9501,8 @@
               "es",
               "en",
               "de-CH",
-              "fr"
+              "fr",
+              "it"
             ],
             "type": "string",
             "description": "Idioma de la página de pago y de la vuelta. Por defecto, el de la cuenta."
@@ -9984,7 +9995,8 @@
               "es",
               "en",
               "de-CH",
-              "fr"
+              "fr",
+              "it"
             ],
             "type": "string",
             "default": "es"

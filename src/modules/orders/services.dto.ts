@@ -17,6 +17,7 @@ export class ServiceContentDto {
   @ApiPropertyOptional({ type: ServiceTextDto }) @IsOptional() @ValidateNested() @Type(() => ServiceTextDto) en?: ServiceTextDto;
   @ApiPropertyOptional({ type: ServiceTextDto }) @IsOptional() @ValidateNested() @Type(() => ServiceTextDto) 'de-CH'?: ServiceTextDto;
   @ApiPropertyOptional({ type: ServiceTextDto }) @IsOptional() @ValidateNested() @Type(() => ServiceTextDto) fr?: ServiceTextDto;
+  @ApiPropertyOptional({ type: ServiceTextDto }) @IsOptional() @ValidateNested() @Type(() => ServiceTextDto) it?: ServiceTextDto;
 }
 
 const isNotNull = (_dto: unknown, value: unknown) => value !== null;

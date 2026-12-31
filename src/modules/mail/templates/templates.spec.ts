@@ -48,6 +48,12 @@ describe('plantillas de correo', () => {
     expect(text).toContain('CHF 49.00');
   });
 
+  it('en italiano, fecha y servicio salen en italiano', () => {
+    const { subject, text } = orderPaidEmail('it', 'Ana', order, 'u');
+    expect(subject).toBe('Pagamento confermato: ordine n. 12');
+    expect(text).toContain('dal 27 dicembre 2026 al 10 gennaio 2027');
+  });
+
   it('el enlace de un texto existente se convierte en botón y no se repite como párrafo', () => {
     const html = htmlFromText('es', 'Asunto', 'Hola\n\nhttps://nido.ch/x\n\nAdiós', { label: 'Abrir', url: 'https://nido.ch/x' });
     expect(html.match(/href="https:\/\/nido\.ch\/x"/g)).toHaveLength(2); // botón y enlace de respaldo

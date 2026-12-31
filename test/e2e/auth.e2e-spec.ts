@@ -73,14 +73,30 @@ describe('Autenticación y sesiones (e2e)', () => {
       expect(mail.text).toContain('/fr/restablecer-contrasena#token=');
     });
 
-    it('permite cambiar entre los cuatro idiomas y rechaza otros', async () => {
+    it('acepta it al registrarse y envía los correos en italiano', async () => {
+      const email = 'chiara.bernasconi@e2e.nido.test';
+      const res = await client(t).post('/auth/register').send({ name: 'Chiara Bernasconi', email, password: strongPassword(), intent: 'buscar', language: 'it' });
+      expect(res.status).toBe(201);
+      expect(res.body.user.language).toBe('it');
+
+      await client(t).post('/auth/password/forgot').send({ email });
+      const [mail] = await t.mailer.waitFor(email);
+      expect(mail.subject).toBe('Reimposti la sua password Nido');
+      expect(mail.text).toContain('/it/restablecer-contrasena#token=');
+    });
+
+    it('permite cambiar entre los cinco idiomas y rechaza otros', async () => {
       const session = await register(t);
-      for (const language of ['fr', 'de-CH', 'en', 'es']) {
+      for (const language of ['fr', 'it', 'de-CH', 'en', 'es']) {
         const res = await client(t).patch('/users/me').set(bearer(session.accessToken)).send({ language });
         expect(res.status).toBe(200);
         expect(res.body.language).toBe(language);
       }
-      expect((await client(t).patch('/users/me').set(bearer(session.accessToken)).send({ language: 'it' })).status).toBe(400);
+      // Romanche, italiano regional y mayúsculas: no son códigos de la web.
+      for (const language of ['rm', 'it-CH', 'IT']) {
+        expect((await client(t).patch('/users/me').set(bearer(session.accessToken)).send({ language })).status).toBe(400);
+      }
+      expect((await client(t).get('/users/me').set(bearer(session.accessToken))).body.language).toBe('es');
     });
   });
 

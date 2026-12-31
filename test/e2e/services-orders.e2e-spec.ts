@@ -508,7 +508,11 @@ describe('Servicios, pedidos y pagos (e2e)', () => {
       `http://localhost:3000/fr/dashboard/compras?order=${french.id}`,
     );
     expect((await order(owner, french.id)).status).toBe('failed');
-    expect((await buy(owner, { serviceId: 'extra-listing', expectedPriceCHF: 29, locale: 'it' })).status).toBe(400);
+    expect((await buy(owner, { serviceId: 'extra-listing', expectedPriceCHF: 29, locale: 'rm' })).status).toBe(400);
+    const italian = await buyOk(owner, { serviceId: 'featured', expectedPriceCHF: 49, locale: 'it', propertyId: (await publishedListing(t, owner, admin)).id });
+    expect((await expectStatus(client(t).raw.get(`/api/v1/payments/fake/checkout/${italian.id}?result=failed`), 302)).headers.location).toBe(
+      `http://localhost:3000/it/dashboard/compras?order=${italian.id}`,
+    );
     const checkout = (result: string) => client(t).raw.get(`/api/v1/payments/fake/checkout/${id}?result=${result}`);
     expect((await checkout('otro')).status).toBe(400);
     const res = await expectStatus(checkout('paid'), 302);

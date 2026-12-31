@@ -78,6 +78,21 @@ const TEXTS: Record<ApiLocale, Texts> = {
     },
     label: 'Voir mes achats',
   },
+  it: {
+    dates: 'it-CH',
+    paid: {
+      subject: (n) => `Pagamento confermato: ordine n. ${n}`,
+      body: (amount, item) => `Abbiamo ricevuto il suo pagamento di ${amount} per ${item}.`,
+      effect: (from, to) => `Validità del servizio: dal ${from} al ${to}.`,
+      pending: 'Non abbiamo ancora potuto attivare il servizio. Il nostro team sta verificando.',
+      notInvoice: 'Questa e-mail conferma il pagamento e non costituisce una fattura.',
+    },
+    refunded: {
+      subject: (n) => `Rimborso dell’ordine n. ${n}`,
+      body: (amount, item) => `Abbiamo registrato il rimborso di ${amount} per ${item}. A seconda della sua banca, possono trascorrere alcuni giorni prima che compaia sul suo conto.`,
+    },
+    label: 'Vedi i miei acquisti',
+  },
 };
 
 const describe = (order: OrderMail) => (order.property ? `«${order.service}» (${order.property})` : `«${order.service}»`);

@@ -28,6 +28,12 @@ const VERIFY: Record<ApiLocale, VerifyTexts> = {
     label: 'Confirmer mon adresse',
     ignore: 'Si vous n’avez pas créé de compte Nido, ignorez cet e-mail.',
   },
+  it: {
+    subject: 'Confermi il suo indirizzo e-mail su Nido',
+    intro: 'La preghiamo di confermare che questo indirizzo è suo. Il link scade tra 24 ore.',
+    label: 'Conferma il mio indirizzo',
+    ignore: 'Se non ha creato un account Nido, ignori questa e-mail.',
+  },
 };
 
 export function verificationEmail(locale: ApiLocale, name: string, url: string): MailContent {
@@ -40,6 +46,7 @@ const NOTICE: Record<ApiLocale, { label: string; note: string }> = {
   en: { label: 'View on Nido', note: 'You are receiving this because you have a Nido account. You can choose which emails to receive in your account.' },
   'de-CH': { label: 'Auf Nido ansehen', note: 'Sie erhalten diese Nachricht, weil Sie ein Nido-Konto haben. In Ihrem Konto können Sie wählen, welche E-Mails Sie erhalten.' },
   fr: { label: 'Voir sur Nido', note: 'Vous recevez ce message car vous avez un compte Nido. Vous pouvez choisir dans votre compte les e-mails que vous souhaitez recevoir.' },
+  it: { label: 'Vedi su Nido', note: 'Riceve questo messaggio perché ha un account Nido. Nel suo account può scegliere quali e-mail ricevere.' },
 };
 
 /** Aviso de la bandeja, enviado también por correo. */

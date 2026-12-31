@@ -34,6 +34,7 @@ enum Locale {
   en
   de_CH @map("de-CH")
   fr
+  it
 }
 
 model User {
@@ -273,7 +274,7 @@ model Plan {
   sortOrder         Int      @default(0)
   /// Plan del catálogo inicial (private, starter, business, enterprise): no se puede borrar, solo archivar.
   builtIn           Boolean  @default(false)
-  /// Textos por idioma { es: {name, description, features[]}, en?, "de-CH"?, fr? }.
+  /// Textos por idioma { es: {name, description, features[]}, en?, "de-CH"?, fr?, it? }.
   /// null = el frontend usa sus claves de traducción (PricingPlans.<id>.*); obligatorio en planes creados por el admin.
   content           Json?
   updatedAt         DateTime @updatedAt @db.Timestamptz(3)
@@ -781,7 +782,7 @@ model Service {
   planIds         String[]
   active          Boolean          @default(false)
   sortOrder       Int              @default(0)
-  /// { es: { name, description }, en?, "de-CH"?, fr? }
+  /// { es: { name, description }, en?, "de-CH"?, fr?, it? }
   content         Json
   createdAt       DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime         @updatedAt @db.Timestamptz(3)

@@ -3,7 +3,7 @@ import { Locale, Prisma, RegisterIntent, Role } from '../../generated/prisma/cli
 import { PENDING_PASSWORD_HASH } from '../auth/password-hash.constants';
 
 /** Idiomas de la cuenta, con los códigos del frontend (next-intl). Única lista: la usan DTOs, Swagger y correos. */
-export const API_LOCALES = ['es', 'en', 'de-CH', 'fr'] as const;
+export const API_LOCALES = ['es', 'en', 'de-CH', 'fr', 'it'] as const;
 export type ApiLocale = (typeof API_LOCALES)[number];
 
 export function toApiLocale(locale: Locale): ApiLocale {

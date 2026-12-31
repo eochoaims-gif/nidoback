@@ -262,7 +262,7 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 
 | Método | Ruta | Uso |
 | --- | --- | --- |
-| GET | `/auth/me` · `/users/me` · PATCH `/users/me` | Perfil, región e idioma. |
+| GET | `/auth/me` · `/users/me` · PATCH `/users/me` | Perfil, región e idioma (`es`, `en`, `de-CH`, `fr`, `it`). El idioma de la cuenta es el de los correos y avisos. |
 | POST · DELETE | `/users/me/avatar` | Sube o cambia la foto de perfil (campo `file`), o la quita. |
 | GET · PATCH `/preferences` · POST `/verification` | `/users/me/email` | Estado de la dirección, preferencias de avisos y nuevo enlace de verificación. |
 | GET · DELETE | `/users/me/export` · `/users/me` | Exporta los datos o elimina la cuenta. |

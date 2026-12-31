@@ -5,6 +5,7 @@ import { createAdmin, createTestApp, resetDatabase, type TestApp } from './suppo
 const content = {
   es: { name: 'Premium Plus', description: 'Para agencias grandes.', features: ['200 anuncios', 'Soporte prioritario'] },
   'de-CH': { name: 'Premium Plus', description: 'Für grosse Agenturen.', features: ['200 Inserate', 'Prioritäts-Support'] },
+  it: { name: 'Premium Plus', description: 'Per grandi agenzie.', features: ['200 annunci', 'Assistenza prioritaria'] },
 };
 
 describe('Admin: CRUD de planes y gestión de usuarios (e2e)', () => {

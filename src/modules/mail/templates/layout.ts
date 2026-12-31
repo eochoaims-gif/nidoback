@@ -16,13 +16,15 @@ const GREETING: Record<ApiLocale, (name: string) => string> = {
   en: (name) => `Hello ${name},`,
   'de-CH': (name) => `Guten Tag ${name}`,
   fr: (name) => `Bonjour ${name},`,
+  it: (name) => `Buongiorno ${name},`,
 };
-const SIGNATURE: Record<ApiLocale, string> = { es: 'Equipo de Nido', en: 'The Nido team', 'de-CH': 'Ihr Nido-Team', fr: 'L’équipe Nido' };
+const SIGNATURE: Record<ApiLocale, string> = { es: 'Equipo de Nido', en: 'The Nido team', 'de-CH': 'Ihr Nido-Team', fr: 'L’équipe Nido', it: 'Il team di Nido' };
 const BUTTON_FALLBACK: Record<ApiLocale, string> = {
   es: 'Si el botón no funciona, copie este enlace en su navegador:',
   en: 'If the button does not work, copy this link into your browser:',
   'de-CH': 'Falls die Schaltfläche nicht funktioniert, kopieren Sie diesen Link in Ihren Browser:',
   fr: 'Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur\u202f:',
+  it: 'Se il pulsante non funziona, copi questo link nel suo browser:',
 };
 
 const escapeHtml = (value: string): string =>

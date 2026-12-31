@@ -19,4 +19,11 @@ describe('correos de contraseña', () => {
     expect(reset.text).not.toMatch(/\btu\b|\bton\b|\bta\b/);
     expect(passwordChangedEmail('a@nido.ch', 'fr', 'Ana').subject).toBe('Votre mot de passe Nido a été modifié');
   });
+
+  it('usa italiano formal (Lei) para it', () => {
+    const reset = passwordResetEmail('a@nido.ch', 'it', { name: 'Ana', url: 'u', ttlMinutes: 30 });
+    expect(reset.subject).toBe('Reimposti la sua password Nido');
+    expect(reset.text).not.toMatch(/\b(tu|tuo|tua|tuoi|tue)\b/i);
+    expect(passwordChangedEmail('a@nido.ch', 'it', 'Ana').subject).toBe('La sua password Nido è stata modificata');
+  });
 });

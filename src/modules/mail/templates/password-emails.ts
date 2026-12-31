@@ -3,8 +3,8 @@ import type { MailMessage } from '../mailer';
 import { htmlFromText } from './layout';
 
 /*
- * Textos de los correos de contraseña en los cuatro idiomas de Nido.
- * Se elige según `User.language`. de-CH usa «ss» (sin «ß»), como el frontend; fr usa «vous»
+ * Textos de los correos de contraseña en los idiomas de Nido.
+ * Se elige según `User.language`. de-CH usa «ss» (sin «ß»), como el frontend; it usa «Lei»; fr usa «vous»
  * y el espacio fino antes de «:», «?» y «!» (U+202F), según la tipografía francesa.
  */
 
@@ -27,10 +27,15 @@ const RESET: Record<ApiLocale, (p: ResetParams) => Omit<MailMessage, 'to'>> = {
     subject: 'Réinitialisez votre mot de passe Nido',
     text: `Bonjour ${name},\n\nNous avons reçu une demande de réinitialisation du mot de passe de votre compte Nido.\nOuvrez ce lien pour en choisir un nouveau (il expire dans ${ttlMinutes} minutes et ne peut être utilisé qu’une seule fois)\u202f:\n\n${url}\n\nSi vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail\u202f: votre mot de passe ne sera pas modifié.\n\nL’équipe Nido`,
   }),
+  it: ({ name, url, ttlMinutes }) => ({
+    subject: 'Reimposti la sua password Nido',
+    text: `Buongiorno ${name},\n\nAbbiamo ricevuto una richiesta di reimpostazione della password del suo account Nido.\nApra questo link per sceglierne una nuova (scade tra ${ttlMinutes} minuti e può essere utilizzato una sola volta):\n\n${url}\n\nSe non è stato lei a richiederlo, ignori questa e-mail: la sua password non cambierà.\n\nIl team di Nido`,
+  }),
 };
 
 const RESET_LABEL: Record<ApiLocale, string> = {
   es: 'Elegir una contraseña nueva', en: 'Choose a new password', 'de-CH': 'Neues Passwort wählen', fr: 'Choisir un nouveau mot de passe',
+  it: 'Scegli una nuova password',
 };
 
 const CHANGED: Record<ApiLocale, (name: string) => Omit<MailMessage, 'to'>> = {
@@ -49,6 +54,10 @@ const CHANGED: Record<ApiLocale, (name: string) => Omit<MailMessage, 'to'>> = {
   fr: (name) => ({
     subject: 'Votre mot de passe Nido a été modifié',
     text: `Bonjour ${name},\n\nLe mot de passe de votre compte Nido vient d’être modifié et toutes les sessions ouvertes ont été fermées.\nSi vous n’êtes pas à l’origine de cette modification, réinitialisez-le immédiatement via «\u202fMot de passe oublié\u202f?\u202f» et contactez-nous.\n\nL’équipe Nido`,
+  }),
+  it: (name) => ({
+    subject: 'La sua password Nido è stata modificata',
+    text: `Buongiorno ${name},\n\nLa password del suo account Nido è appena stata modificata e tutte le sessioni aperte sono state chiuse.\nSe non è stato lei, la reimposti subito tramite «Password dimenticata?» e ci contatti.\n\nIl team di Nido`,
   }),
 };
 

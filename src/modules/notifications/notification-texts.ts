@@ -237,6 +237,64 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "title": "Vérification suspendue",
       "message": "Votre profil d'annonceur a été suspendu. Consultez les détails dans Vérification."
     }
+  },
+  "it": {
+    "property_accepted": {
+      "title": "Immobile accettato e pubblicato",
+      "message": "Le informazioni inviate per «{property}» sono state convalidate. Il suo annuncio è ora pubblicato."
+    },
+    "property_rejected": {
+      "title": "Immobile non approvato",
+      "message": "Le informazioni inviate per «{property}» non sono state approvate. Controlli i dettagli e le invii di nuovo per la verifica."
+    },
+    "property_changes_requested": {
+      "title": "Modifiche richieste per il suo annuncio",
+      "message": "Abbiamo esaminato «{property}» e sono necessarie alcune modifiche. Consulti i commenti e lo invii di nuovo per la verifica."
+    },
+    "property_expiring": {
+      "title": "Il suo annuncio sta per scadere",
+      "message": "«{property}» presto non sarà più visibile nel catalogo. Controlli la data in I miei immobili."
+    },
+    "property_paused": {
+      "title": "Annuncio sospeso dall'amministrazione",
+      "message": "«{property}» non è più visibile nel catalogo. Consulti il motivo, corregga l'annuncio e lo invii per la verifica."
+    },
+    "property_reactivated": {
+      "title": "Annuncio di nuovo pubblicato",
+      "message": "L'amministrazione ha riattivato «{property}». L'annuncio è di nuovo visibile nel catalogo."
+    },
+    "property_submitted": {
+      "title": "Nuovo annuncio da verificare",
+      "message": "«{property}» è stato inviato per la verifica e attende la sua decisione."
+    },
+    "property_reported": {
+      "title": "Annuncio segnalato",
+      "message": "«{property}» è stato segnalato e attende la sua verifica."
+    },
+    "report_upheld": {
+      "title": "Abbiamo dato seguito alla sua segnalazione",
+      "message": "Abbiamo esaminato «{property}» e adottato le misure necessarie. Grazie per averci avvisato."
+    },
+    "report_dismissed": {
+      "title": "Abbiamo esaminato la sua segnalazione",
+      "message": "Abbiamo esaminato «{property}» e non abbiamo trovato motivi per intervenire. Grazie per averci avvisato."
+    },
+    "verification_approved": {
+      "title": "Verifica approvata",
+      "message": "Il suo profilo di inserzionista è stato approvato. Consulti la sua verifica per vedere i dettagli."
+    },
+    "verification_changes_requested": {
+      "title": "La sua verifica richiede correzioni",
+      "message": "Legga le osservazioni e corregga le informazioni richieste."
+    },
+    "verification_rejected": {
+      "title": "Verifica non approvata",
+      "message": "La sua richiesta di verifica non è stata approvata. Consulti le osservazioni e i passi possibili."
+    },
+    "verification_suspended": {
+      "title": "Verifica sospesa",
+      "message": "Il suo profilo di inserzionista è stato sospeso. Consulti i dettagli in Verifica."
+    }
   }
 };
 

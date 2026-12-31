@@ -28,6 +28,7 @@ export class PlanContentDto {
   @ApiPropertyOptional({ type: PlanLocaleContentDto }) @IsOptional() @ValidateNested() @Type(() => PlanLocaleContentDto) en?: PlanLocaleContentDto;
   @ApiPropertyOptional({ type: PlanLocaleContentDto }) @IsOptional() @ValidateNested() @Type(() => PlanLocaleContentDto) 'de-CH'?: PlanLocaleContentDto;
   @ApiPropertyOptional({ type: PlanLocaleContentDto }) @IsOptional() @ValidateNested() @Type(() => PlanLocaleContentDto) fr?: PlanLocaleContentDto;
+  @ApiPropertyOptional({ type: PlanLocaleContentDto }) @IsOptional() @ValidateNested() @Type(() => PlanLocaleContentDto) it?: PlanLocaleContentDto;
 }
 
 /** Mismo contrato que `EditablePricingPlan` del frontend. */
