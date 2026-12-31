@@ -117,6 +117,12 @@ export class AccountService {
     this.security.record('account_deleted', { userId });
   }
 
+  /** El enlace enviado a su correo ya demostró que es el titular (`AccountDeletionService`). */
+  async deleteByEmailLink(userId: string): Promise<void> {
+    await this.erase(userId);
+    this.security.record('account_deleted', { userId, detail: 'email_link' });
+  }
+
   /** Borrado por un administrador (sin contraseña del usuario). Nunca de otra cuenta de administrador. */
   async deleteByAdmin(adminId: string, userId: string, reason: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });

@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { IsGoogleCredential } from './google-credential.decorator';
 
@@ -15,4 +15,16 @@ export class DeleteAccountDto {
   @ValidateIf((dto: DeleteAccountDto) => dto.googleCredential !== undefined)
   @IsGoogleCredential()
   googleCredential?: string;
+}
+
+export class DeletionTokenDto {
+  @ApiProperty({ description: 'Token del enlace recibido por correo (fragmento `#token=…`).' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  token!: string;
+}
+
+export class DeletionTargetDto {
+  @ApiProperty({ type: String, description: 'Correo de la cuenta que se eliminaría.' }) email!: string;
 }

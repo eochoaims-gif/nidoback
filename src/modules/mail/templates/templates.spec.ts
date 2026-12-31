@@ -1,5 +1,5 @@
 import { API_LOCALES } from '../../users/user.mapper';
-import { noticeEmail, verificationEmail } from './account-emails';
+import { accountDeletionEmail, noticeEmail, verificationEmail } from './account-emails';
 import { composeMail, htmlFromText } from './layout';
 import { orderPaidEmail, orderRefundedEmail, type OrderMail } from './order-emails';
 import { passwordChangedEmail, passwordResetEmail } from './password-emails';
@@ -14,6 +14,7 @@ describe('plantillas de correo', () => {
   it.each(API_LOCALES)('todas llevan asunto, texto y HTML en %s, sin huecos', (locale) => {
     const mails = [
       verificationEmail(locale, 'Ana', URL_WITH_QUERY),
+      accountDeletionEmail(locale, 'Ana', URL_WITH_QUERY, 60),
       noticeEmail(locale, 'Ana', { title: 'Título', body: 'Cuerpo' }, URL_WITH_QUERY),
       orderPaidEmail(locale, 'Ana', order, URL_WITH_QUERY),
       orderPaidEmail(locale, 'Ana', { ...order, effect: null, property: null }, URL_WITH_QUERY),

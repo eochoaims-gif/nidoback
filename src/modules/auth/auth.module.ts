@@ -8,6 +8,8 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AccountEmailController } from './account-email.controller';
 import { EmailVerificationService } from './email-verification.service';
+import { AccountDeletionController } from './account-deletion.controller';
+import { AccountDeletionService } from './account-deletion.service';
 import { AccountController } from './account.controller';
 import { AccountService } from './account.service';
 import { GoogleAuthService } from './google-auth.service';
@@ -36,8 +38,8 @@ import { TokenService } from './token.service';
       }),
     }),
   ],
-  controllers: [AuthController, AccountController, AccountEmailController],
-  providers: [AuthService, AccountService, TokenService, PasswordHasher, PasswordResetService, EmailVerificationService, GoogleTokenVerifier, GoogleAuthService, IdentityConfirmation, JwtStrategy],
+  controllers: [AuthController, AccountController, AccountEmailController, AccountDeletionController],
+  providers: [AuthService, AccountService, AccountDeletionService, TokenService, PasswordHasher, PasswordResetService, EmailVerificationService, GoogleTokenVerifier, GoogleAuthService, IdentityConfirmation, JwtStrategy],
   exports: [TokenService, PasswordHasher, PasswordResetService, AccountService],
 })
 export class AuthModule {}

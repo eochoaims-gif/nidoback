@@ -71,6 +71,7 @@ model User {
 
   refreshTokens           RefreshToken[]
   passwordResetTokens     PasswordResetToken[]
+  accountDeletionTokens AccountDeletionToken[]
   emailJobs               EmailJob[]
   advertiser              AdvertiserProfile?
   properties              Property[]
@@ -114,6 +115,23 @@ model PasswordResetToken {
   /// Se envió al correo de la cuenta: usarlo demuestra que la dirección es suya. Una invitación la entrega un administrador.
   emailed     Boolean   @default(false)
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+}
+
+/// Enlace de un solo uso para eliminar la cuenta desde el correo. Solo se guarda el hash SHA-256 del token.
+model AccountDeletionToken {
+  id           String    @id @default(uuid())
+  userId       String
+  tokenHash    String    @unique
+  /// `User.tokenVersion` al pedirlo: si cambia (contraseña nueva, bloqueo), el enlace deja de valer.
+  tokenVersion Int
+  expiresAt    DateTime  @db.Timestamptz(3)
+  usedAt       DateTime? @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

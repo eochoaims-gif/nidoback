@@ -266,6 +266,7 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | POST · DELETE | `/users/me/avatar` | Sube o cambia la foto de perfil (campo `file`), o la quita. |
 | GET · PATCH `/preferences` · POST `/verification` | `/users/me/email` | Estado de la dirección, preferencias de avisos y nuevo enlace de verificación. |
 | GET · DELETE | `/users/me/export` · `/users/me` | Exporta los datos o elimina la cuenta. |
+| POST | `/users/me/deletion-request` · `/users/deletion/check` · `/users/deletion/confirm` | Eliminar la cuenta con un enlace por correo. Los dos últimos no piden sesión: reciben `{ token }`. |
 | POST | `/auth/password` | Cambia la contraseña (`currentPassword`) o elige la primera de una cuenta de Google (`googleCredential`), y cierra todas las sesiones. |
 | GET · POST `sync` · PUT/DELETE `:propertyId` | `/me/favorites` | Favoritos. |
 | GET · PATCH | `/me/advertiser` | Onboarding del anunciante (convierte al usuario en anunciante). |
@@ -469,6 +470,7 @@ Contrato para el frontend: [docs/contrato-correo.md](docs/contrato-correo.md).
 ## Cuenta: exportación y eliminación (nLPD / RGPD)
 
 - `GET /users/me/export`: descarga en JSON todos los datos de la cuenta (perfil, aceptaciones de los términos, anunciante, anuncios con sus archivos, favoritos, notificaciones y sesiones). Nunca incluye secretos. Los documentos privados aparecen sin enlace.
+- **Eliminar la cuenta por correo (`account-deletion.service.ts`):** `deletion-request` envía un enlace a `{web}/{idioma}/eliminar-cuenta#token=…`. Abrirlo no borra nada (los filtros de correo abren los enlaces solos): `check` dice qué cuenta es y `confirm` la elimina, igual que `DELETE /users/me`. El enlace es de un solo uso, caduca en 60 minutos y se guarda como hash (`AccountDeletionToken`); lo anulan pedir otro, cambiar la contraseña o bloquear la cuenta (`400 invalid_deletion_token`). Uno por minuto y cinco al día (`429 email_recently_sent`). Sin proveedor de correo, `409 email_disabled`; nunca para administradores (`403 admin_account`).
 - `DELETE /users/me { password }` o `{ googleCredential }`: elimina la cuenta y, en cascada, anuncios, fotos, vídeos, documentos, favoritos, notificaciones y sesiones, y borra los archivos del almacenamiento. Pide la contraseña (o una confirmación con Google) y comprueba el origen. Un administrador no puede borrarse desde aquí (403 `admin_account`).
 
 ### Aceptación de los términos
@@ -548,6 +550,7 @@ pnpm test:e2e                                    # aplica las migraciones, vací
 | `admin-properties` · `admin-lists` · `admin-plans-users` · `admin-team` | Panel: moderación y cambios simultáneos, listados, planes, usuarios y administradores. |
 | `live-edit` · `property-split` · `phone-and-admin-notice` | Edición de anuncios publicados, reparto en tablas, reglas por tipo, teléfonos y WhatsApp. |
 | `review-control` | Motivo visible en borrador, cambios sensibles, suspendidos editados, archivos durante el envío y acciones masivas sobre lo que se vio. |
+| `account-deletion` | Eliminar la cuenta con un enlace por correo: un solo uso, caducidad, límites y cuentas excluidas. |
 | `rejected-resubmit` | Reenvío de anuncios rechazados: exige cambios y avisa al moderador. |
 | `performance` · `analytics` · `property-reports` | Visitas y contactos, analítica y denuncias. |
 | `realtime-notifications` · `email` | Stream, outbox, Web Push, cola de correos y verificación. |

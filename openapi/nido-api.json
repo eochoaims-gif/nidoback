@@ -501,6 +501,101 @@
         ]
       }
     },
+    "/api/v1/users/me/deletion-request": {
+      "post": {
+        "operationId": "AccountDeletionController_request",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Correo en camino."
+          },
+          "403": {
+            "description": "`details.reason = admin_account`."
+          },
+          "409": {
+            "description": "`email_disabled`: no hay proveedor de correo configurado."
+          },
+          "429": {
+            "description": "`details.reason = email_recently_sent`: uno por minuto y cinco al día."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Envía a la cuenta un enlace para eliminarla (`{web}/{idioma}/eliminar-cuenta#token=…`). Caduca en 60 minutos y anula el anterior.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/deletion/check": {
+      "post": {
+        "operationId": "AccountDeletionController_check",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionTargetDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_deletion_token`: no existe, caducó, ya se usó o la cuenta cerró sus sesiones después de pedirlo."
+          }
+        },
+        "summary": "Qué cuenta eliminaría el enlace. No lo gasta ni borra nada.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/deletion/confirm": {
+      "post": {
+        "operationId": "AccountDeletionController_confirm",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`invalid_deletion_token`: no existe, caducó, ya se usó o la cuenta cerró sus sesiones después de pedirlo."
+          },
+          "403": {
+            "description": "`details.reason = admin_account`."
+          }
+        },
+        "summary": "Elimina la cuenta y todos sus datos con el token del enlace. No pide sesión.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/api/v1/users/me/avatar": {
       "post": {
         "operationId": "UsersController_setAvatar",
@@ -6200,7 +6295,7 @@
             "name": "event",
             "required": false,
             "in": "query",
-            "description": "CSV de: login_failed, account_locked, login_while_locked, login_while_blocked, login_success, google_linked, admin_login, refresh_token_reuse, session_revoked_token, password_changed, password_change_failed, password_reset_requested, password_reset_completed, password_reset_invalid_token, access_forbidden, account_deleted, account_deleted_by_admin, account_deletion_failed, account_data_exported, account_blocked, account_unblocked, admin_invited, admin_invitation_renewed, admin_revoked, identity_document_viewed, property_document_viewed, verification_reviewed, advertiser_plan_assigned.",
+            "description": "CSV de: login_failed, account_locked, login_while_locked, login_while_blocked, login_success, google_linked, admin_login, refresh_token_reuse, session_revoked_token, password_changed, password_change_failed, password_reset_requested, password_reset_completed, password_reset_invalid_token, access_forbidden, account_deleted, account_deleted_by_admin, account_deletion_failed, account_deletion_requested, account_data_exported, account_blocked, account_unblocked, admin_invited, admin_invitation_renewed, admin_revoked, identity_document_viewed, property_document_viewed, verification_reviewed, advertiser_plan_assigned.",
             "schema": {
               "type": "string",
               "items": {
@@ -6224,6 +6319,7 @@
                   "account_deleted",
                   "account_deleted_by_admin",
                   "account_deletion_failed",
+                  "account_deletion_requested",
                   "account_data_exported",
                   "account_blocked",
                   "account_unblocked",
@@ -6680,6 +6776,32 @@
             "description": "Verificación de la cuenta de anunciante."
           }
         }
+      },
+      "DeletionTokenDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Token del enlace recibido por correo (fragmento `#token=…`)."
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "DeletionTargetDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Correo de la cuenta que se eliminaría."
+          }
+        },
+        "required": [
+          "email"
+        ]
       },
       "UpdateMeDto": {
         "type": "object",
