@@ -358,6 +358,8 @@ model Property {
   pendingCheckReasons   String[]  @default([])
   /// El anunciante lo cambió después de suspenderlo: solo vuelve a publicarse pasando por revisión.
   editedSinceSuspension Boolean   @default(false)
+  /// null = no viene de un rechazo; false = rechazado y sin cambios (no se puede reenviar); true = ya cambió algo.
+  editedSinceRejection  Boolean?
 
   publishedAt DateTime? @db.Timestamptz(3)
   expiresAt   DateTime? @db.Timestamptz(3)

@@ -36,6 +36,11 @@ describe('PropertyStatusMachine', () => {
     expect(PropertyStatusMachine.availableTransitions(PropertyStatus.paused, 'admin', Operation.venta)).toEqual([]);
   });
 
+  it('un rechazado puede enviarse directamente a revisión o volver a borrador, solo por el anunciante', () => {
+    expect(PropertyStatusMachine.availableTransitions(PropertyStatus.rejected, 'owner', Operation.venta)).toEqual([PropertyStatus.in_review, PropertyStatus.draft]);
+    expect(PropertyStatusMachine.availableTransitions(PropertyStatus.rejected, 'admin', Operation.venta)).toEqual([]);
+  });
+
   it('edición según el estado', () => {
     expect(PropertyStatusMachine.editing(PropertyStatus.draft)).toBe('full');
     expect(PropertyStatusMachine.editing(PropertyStatus.published)).toBe('partial');

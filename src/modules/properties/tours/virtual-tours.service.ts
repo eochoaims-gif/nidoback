@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { VirtualTour } from '../../../generated/prisma/client';
+import { isDeepStrictEqual } from 'node:util';
+import type { Prisma, VirtualTour } from '../../../generated/prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { UpsertVirtualTourDto } from './dto/virtual-tour.dto';
 import { PUBLIC_PROPERTY_WHERE } from '../contract-codes';
@@ -35,13 +36,25 @@ export class VirtualToursService {
   async upsert(propertyId: string, dto: UpsertVirtualTourDto): Promise<VirtualTourDto> {
     assertConsistent(dto);
     const data = { title: dto.title, startSceneId: dto.startSceneId, floors: toJson(dto.floors), scenes: toJson(dto.scenes) };
-    const tour = await this.prisma.virtualTour.upsert({ where: { propertyId }, create: { propertyId, ...data }, update: data });
-    return toDto(tour);
+    return this.prisma.$transaction(async (tx) => {
+      const previous = await tx.virtualTour.findUnique({ where: { propertyId }, select: { title: true, startSceneId: true, floors: true, scenes: true } });
+      const tour = await tx.virtualTour.upsert({ where: { propertyId }, create: { propertyId, ...data }, update: data });
+      if (!isDeepStrictEqual(previous, data)) await markEditedAfterRejection(tx, propertyId);
+      return toDto(tour);
+    });
   }
 
   async remove(propertyId: string): Promise<void> {
-    await this.prisma.virtualTour.deleteMany({ where: { propertyId } });
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.virtualTour.deleteMany({ where: { propertyId } });
+      if (count) await markEditedAfterRejection(tx, propertyId);
+    });
   }
+}
+
+/** Corregir solo el recorrido también es un cambio: si no, un anuncio rechazado por él no podría reenviarse. */
+async function markEditedAfterRejection(tx: Prisma.TransactionClient, propertyId: string): Promise<void> {
+  await tx.property.updateMany({ where: { id: propertyId, editedSinceRejection: false }, data: { editedSinceRejection: true } });
 }
 
 /** Integridad referencial del grafo de escenas (lo que el visor necesita para no fallar). */

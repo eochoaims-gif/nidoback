@@ -36,6 +36,8 @@ const TRANSITIONS: readonly Transition[] = [
   { from: PropertyStatus.suspended, to: PropertyStatus.in_review, actors: ['owner'] },
   { from: PropertyStatus.suspended, to: PropertyStatus.draft, actors: ['owner'] },
   { from: PropertyStatus.suspended, to: PropertyStatus.published, actors: ['admin'] },
+  // Reenviar un rechazado exige haber cambiado algo (`editedSinceRejection`).
+  { from: PropertyStatus.rejected, to: PropertyStatus.in_review, actors: ['owner'] },
   { from: PropertyStatus.rejected, to: PropertyStatus.draft, actors: ['owner'] },
   { from: PropertyStatus.expired, to: PropertyStatus.draft, actors: ['owner'] },
 ];

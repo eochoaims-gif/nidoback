@@ -1764,7 +1764,7 @@
             }
           },
           "409": {
-            "description": "`invalid_status_transition` o `property_expired`."
+            "description": "`invalid_status_transition`, `property_expired` o `unchanged_since_rejection`."
           },
           "422": {
             "description": "`property_incomplete`: `details.issues` indica lo que falta según el tipo de inmueble."
@@ -7500,6 +7500,11 @@
             "nullable": true,
             "description": "Motivo de administración si el anuncio está rechazado, suspendido o en borrador con una observación vigente."
           },
+          "editedSinceRejection": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "`false`: rechazado y sin cambios; enviarlo a revisión responde `409 unchanged_since_rejection`. `true`: ya cambió algo. `null`: no viene de un rechazo."
+          },
           "publicSlug": {
             "type": "string",
             "nullable": true
@@ -7687,6 +7692,7 @@
           "id",
           "status",
           "rejectionReason",
+          "editedSinceRejection",
           "publicSlug",
           "media",
           "limits",
@@ -8273,6 +8279,24 @@
           "reasons"
         ]
       },
+      "PreviousRejectionDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motivo que vio el anunciante."
+          }
+        },
+        "required": [
+          "at",
+          "reason"
+        ]
+      },
       "AdvertiserKind": {
         "type": "string",
         "enum": [
@@ -8461,6 +8485,16 @@
             "type": "boolean",
             "description": "Editado tras suspenderlo: no se puede reactivar, tiene que pasar por revisión."
           },
+          "previousRejection": {
+            "nullable": true,
+            "description": "Solo en `in_review`: administración lo había rechazado en su último dictamen.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PreviousRejectionDto"
+              }
+            ]
+          },
           "owner": {
             "$ref": "#/components/schemas/AdminPropertyOwnerDto"
           }
@@ -8493,6 +8527,7 @@
           "updatedAt",
           "pendingCheck",
           "editedSinceSuspension",
+          "previousRejection",
           "owner"
         ]
       },
@@ -9213,6 +9248,16 @@
             "type": "boolean",
             "description": "Editado tras suspenderlo: no se puede reactivar, tiene que pasar por revisión."
           },
+          "previousRejection": {
+            "nullable": true,
+            "description": "Solo en `in_review`: administración lo había rechazado en su último dictamen.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PreviousRejectionDto"
+              }
+            ]
+          },
           "owner": {
             "$ref": "#/components/schemas/AdminPropertyOwnerDetailDto"
           }
@@ -9272,6 +9317,7 @@
           "updatedAt",
           "pendingCheck",
           "editedSinceSuspension",
+          "previousRejection",
           "owner"
         ]
       },

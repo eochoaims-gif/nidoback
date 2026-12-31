@@ -126,6 +126,10 @@ export class AdvertiserPropertyDto {
   @ApiProperty({ type: String }) id!: string;
   @ApiProperty({ enum: PropertyStatus, enumName: 'PropertyStatus' }) status!: PropertyStatus;
   @ApiProperty({ type: String, nullable: true, description: 'Motivo de administración si el anuncio está rechazado, suspendido o en borrador con una observación vigente.' }) rejectionReason!: string | null;
+  @ApiProperty({
+    type: Boolean, nullable: true,
+    description: '`false`: rechazado y sin cambios; enviarlo a revisión responde `409 unchanged_since_rejection`. `true`: ya cambió algo. `null`: no viene de un rechazo.',
+  }) editedSinceRejection!: boolean | null;
   @ApiProperty({ type: String, nullable: true }) publicSlug!: string | null;
   @ApiProperty({ type: () => [PropertyMediaDto] }) media!: PropertyMediaDto[];
   @ApiProperty({ type: () => ListingLimitsDto }) limits!: ListingLimitsDto;

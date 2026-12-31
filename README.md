@@ -548,6 +548,7 @@ pnpm test:e2e                                    # aplica las migraciones, vací
 | `admin-properties` · `admin-lists` · `admin-plans-users` · `admin-team` | Panel: moderación y cambios simultáneos, listados, planes, usuarios y administradores. |
 | `live-edit` · `property-split` · `phone-and-admin-notice` | Edición de anuncios publicados, reparto en tablas, reglas por tipo, teléfonos y WhatsApp. |
 | `review-control` | Motivo visible en borrador, cambios sensibles, suspendidos editados, archivos durante el envío y acciones masivas sobre lo que se vio. |
+| `rejected-resubmit` | Reenvío de anuncios rechazados: exige cambios y avisa al moderador. |
 | `performance` · `analytics` · `property-reports` | Visitas y contactos, analítica y denuncias. |
 | `realtime-notifications` · `email` | Stream, outbox, Web Push, cola de correos y verificación. |
 | `services-orders` · `services-orders-disabled` | Servicios, pedidos y avisos de pago, con el cobro encendido y apagado. |
@@ -570,7 +571,8 @@ Cada archivo usa su propia instancia de la API, un buzón en memoria (`MemoryMai
 | suspended | published | Administrador (reactiva) |
 | published | sold / rented | Anunciante (según la operación) |
 | paused | published · draft | Anunciante |
-| rejected · expired | draft | Anunciante |
+| rejected | in_review · draft | Anunciante (para enviarlo, debe haber cambiado algo) |
+| expired | draft | Anunciante |
 | published · paused | expired | Sistema (tarea diaria, 03:00 Europe/Zurich) |
 
 - En `draft`, `suspended`, `rejected` y `expired` se edita todo (`editing: "full"`).
@@ -580,6 +582,7 @@ Cada archivo usa su propia instancia de la API, un buzón en memoria (`MemoryMai
 - Los planes de pago único (`private`, 60 días) fijan `expiresAt` al aprobar; 7 días antes se notifica `property_expiring`.
 - Para enviar a revisión se aplican las mismas reglas que el asistente del frontend, **más al menos 1 imagen**. La superficie obligatoria depende del tipo: `area`, o `lotArea` en terrenos.
 - Si el estado del anuncio cambia mientras se sube, ordena o quita un archivo, la operación responde `409 stale_property` y no guarda nada.
+- Un anuncio rechazado se reenvía sin pasar por borrador, pero no sin cambios: `409 unchanged_since_rejection` mientras `editedSinceRejection` sea `false`, también si volvió a `draft`. Cuenta cualquier cambio real de datos, archivos o recorrido virtual; guardar lo mismo no. En `in_review`, administración ve `previousRejection` (fecha y motivo) si el último dictamen fue un rechazo.
 - `rejectionReason` muestra la observación de administración en `rejected`, `suspended` y `draft`, hasta que se vuelve a enviar.
 - Al suspender una cuenta, sus anuncios publicados pasan a suspendidos (`suspended`).
 

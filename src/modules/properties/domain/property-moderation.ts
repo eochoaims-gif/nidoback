@@ -1,4 +1,4 @@
-import type { Prisma, PropertyStatus } from '../../../generated/prisma/client';
+import { PropertyStatus, type Prisma } from '../../../generated/prisma/client';
 
 export interface ModerationEntry {
   propertyId: string;
@@ -21,5 +21,27 @@ export const latestModeration = {
   take: 1,
   select: { note: true },
 } satisfies Prisma.Property$moderationLogsArgs;
+
+export interface PreviousRejection {
+  at: string;
+  /** Motivo que vio el anunciante. */
+  reason: string | null;
+}
+
+/** De los anuncios dados, los que administración rechazó en su último dictamen. Los envíos no son un dictamen. */
+export async function previousRejections(db: Pick<Prisma.TransactionClient, 'propertyModerationLog'>, propertyIds: string[]): Promise<Map<string, PreviousRejection>> {
+  if (!propertyIds.length) return new Map();
+  const verdicts = await db.propertyModerationLog.findMany({
+    where: { propertyId: { in: propertyIds }, status: { not: PropertyStatus.in_review } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    distinct: ['propertyId'],
+    select: { propertyId: true, status: true, note: true, createdAt: true },
+  });
+  return new Map(
+    verdicts
+      .filter(({ status }) => status === PropertyStatus.rejected)
+      .map(({ propertyId, note, createdAt }) => [propertyId, { at: createdAt.toISOString(), reason: note }]),
+  );
+}
 
 export const currentNote = (logs: readonly { note: string | null }[]): string | null => logs[0]?.note ?? null;

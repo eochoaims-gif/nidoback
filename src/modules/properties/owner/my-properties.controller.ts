@@ -116,7 +116,7 @@ export class MyPropertiesController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cambia el estado según la máquina de estados (draft → in_review, pausar, vendida…). Enviar a revisión: 403 con reason verification_required o email_verification_required.' })
   @ApiOkResponse({ type: AdvertiserPropertyDto })
-  @ApiConflictResponse({ description: '`invalid_status_transition` o `property_expired`.' })
+  @ApiConflictResponse({ description: '`invalid_status_transition`, `property_expired` o `unchanged_since_rejection`.' })
   @ApiUnprocessableEntityResponse({ description: '`property_incomplete`: `details.issues` indica lo que falta según el tipo de inmueble.' })
   changeStatus(
     @CurrentUser() user: AuthenticatedUser,

@@ -41,6 +41,11 @@ export class PendingCheckDto {
   @ApiProperty({ enum: SENSITIVE_REASONS, isArray: true }) reasons!: SensitiveReason[];
 }
 
+export class PreviousRejectionDto {
+  @ApiProperty({ type: String, format: 'date-time' }) at!: string;
+  @ApiProperty({ type: String, nullable: true, description: 'Motivo que vio el anunciante.' }) reason!: string | null;
+}
+
 /** Fila del listado: sin descripción ni archivos completos. */
 export class AdminPropertyListItemDto {
   @ApiProperty({ type: String }) id!: string;
@@ -70,6 +75,7 @@ export class AdminPropertyListItemDto {
   @ApiProperty({ type: String, format: 'date-time' }) updatedAt!: string;
   @ApiProperty({ type: () => PendingCheckDto, nullable: true, description: 'Cambios sensibles posteriores a la aprobación, sin comprobar. Solo en `published` y `paused`.' }) pendingCheck!: PendingCheckDto | null;
   @ApiProperty({ type: Boolean, description: 'Editado tras suspenderlo: no se puede reactivar, tiene que pasar por revisión.' }) editedSinceSuspension!: boolean;
+  @ApiProperty({ type: () => PreviousRejectionDto, nullable: true, description: 'Solo en `in_review`: administración lo había rechazado en su último dictamen.' }) previousRejection!: PreviousRejectionDto | null;
   @ApiProperty({ type: () => AdminPropertyOwnerDto }) owner!: AdminPropertyOwnerDto;
 }
 
@@ -110,5 +116,6 @@ export class AdminPropertyOwnerDetailDto extends AdminPropertyOwnerDto {
 export class AdminPropertyDto extends OwnerPropertyDto {
   @ApiProperty({ type: () => PendingCheckDto, nullable: true, description: 'Cambios sensibles posteriores a la aprobación, sin comprobar. Solo en `published` y `paused`.' }) pendingCheck!: PendingCheckDto | null;
   @ApiProperty({ type: Boolean, description: 'Editado tras suspenderlo: no se puede reactivar, tiene que pasar por revisión.' }) editedSinceSuspension!: boolean;
+  @ApiProperty({ type: () => PreviousRejectionDto, nullable: true, description: 'Solo en `in_review`: administración lo había rechazado en su último dictamen.' }) previousRejection!: PreviousRejectionDto | null;
   @ApiProperty({ type: () => AdminPropertyOwnerDetailDto }) owner!: AdminPropertyOwnerDetailDto;
 }

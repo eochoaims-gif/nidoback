@@ -101,6 +101,7 @@ export class PropertyMapper {
       id: property.id,
       status: property.status,
       rejectionReason: SHOWS_NOTE.includes(property.status) ? property.moderationNote : null,
+      editedSinceRejection: property.editedSinceRejection,
       publicSlug: property.status === 'published' ? property.slug : null,
       media: property.media.map((media) => ({
         id: media.id,

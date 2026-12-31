@@ -121,9 +121,12 @@ export class MyPropertiesService {
     if (LIVE_STATUSES.includes(property.status)) return this.updateLive(ownerId, property, dto);
     this.assertEditable(property);
     const data = withTypeRules(dto, property.propertyType);
-    if (property.status !== PropertyStatus.suspended) return this.prisma.$transaction((tx) => this.saveIfUnchanged(tx, property, data));
-
     const { changes, reviewFields } = diffLiveEdit(toFullProperty(property), data);
+    if (property.status !== PropertyStatus.suspended) {
+      const changed = changes.length > 0 || reviewFields.length > 0;
+      return this.prisma.$transaction((tx) => this.saveIfUnchanged(tx, property, { ...data, ...(changed ? editedAfterRejection(property) : {}) }));
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const saved = await this.saveIfUnchanged(tx, property, data);
       const edited: PropertyFieldChange[] = [...changes, ...reviewFields.map((field) => ({ field }))];
@@ -199,7 +202,7 @@ export class MyPropertiesService {
       const {
         id: _id, slug: _slug, status: _status, ownerId: _ownerId, createdAt: _c, updatedAt: _u, publishedAt: _p, expiresAt: _e,
         moderationNote: _m, featured: _f, featuredUntil: _fu, badge: _b, approvedSalePrice: _as, approvedRentPrice: _ar,
-        pendingCheckSince: _pc, pendingCheckReasons: _pr, editedSinceSuspension: _es, media: _media, owner: _owner, virtualTour: _tour, ...fields
+        pendingCheckSince: _pc, pendingCheckReasons: _pr, editedSinceSuspension: _es, editedSinceRejection: _er, media: _media, owner: _owner, virtualTour: _tour, ...fields
       } = toFullProperty(source);
       const copy = await this.prisma.property.create({
         data: { ...toCreateData({ ...fields, slug: createSlug(source.title), status: PropertyStatus.draft }), id: copyId, owner: { connect: { id: ownerId } }, media: { create: media } },
@@ -223,6 +226,9 @@ export class MyPropertiesService {
     }
 
     if (status === PropertyStatus.in_review) {
+      if (property.editedSinceRejection === false) {
+        throw new ConflictException({ code: 'UNCHANGED_SINCE_REJECTION', message: 'Cambie algo del anuncio antes de volver a enviarlo.' });
+      }
       const images = property.media.filter((media) => media.kind === MediaKind.image).length;
       const issues = getSubmissionIssues(toFullProperty(property), images);
       if (issues.length) {
@@ -238,7 +244,7 @@ export class MyPropertiesService {
 
     const updated = await this.prisma.$transaction(async (tx) => {
       // La condición evita pisar una suspensión de administración hecha al mismo tiempo.
-      const { count } = await tx.property.updateMany({ where: { id, status: property.status }, data: { status } });
+      const { count } = await tx.property.updateMany({ where: { id, status: property.status }, data: { status, ...(status === PropertyStatus.in_review ? { editedSinceRejection: null } : {}) } });
       if (!count) throw new ConflictException({ code: 'INVALID_STATUS_TRANSITION', message: 'El estado del anuncio acaba de cambiar. Vuelva a cargarlo.' });
       // Un envío nuevo deja sin efecto la observación anterior.
       if (status === PropertyStatus.in_review) await recordModeration(tx, { propertyId: id, status, note: null, reviewerId: null });
@@ -294,6 +300,8 @@ export class MyPropertiesService {
     const media = property.media.find((item) => item.id === mediaId);
     if (!media) throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Archivo no encontrado.' });
     assertTextAllowed(media.kind, { title, description });
+    const unchanged = (title === undefined || title === media.title) && (description === undefined || description === media.description);
+    if (unchanged) return this.mapper.toAdvertiser(property).media.find((item) => item.id === mediaId)!;
     const saved = await this.prisma.$transaction(async (tx) => {
       // Primero la fila del anuncio: si acaba de enviarse a revisión, no se cambia nada.
       const updated = await this.touchMedia(tx, ownerId, property);
@@ -306,10 +314,11 @@ export class MyPropertiesService {
 
   /**
    * Antes de cambiar archivos, dentro de la transacción: bloquea la fila, comprueba que el anuncio sigue en el mismo
-   * estado (una subida lenta no puede entrar en un anuncio que ya está en revisión) y, si está suspendido, lo registra.
+   * estado (una subida lenta no puede entrar en un anuncio que ya está en revisión) y, si está suspendido o viene de un
+   * rechazo, deja constancia del cambio.
    */
   private async touchMedia(tx: Prisma.TransactionClient, ownerId: string, property: PropertyWithRelations): Promise<AdvertiserPropertyDto> {
-    const saved = await this.saveIfUnchanged(tx, property, {});
+    const saved = await this.saveIfUnchanged(tx, property, editedAfterRejection(property));
     if (property.status === PropertyStatus.suspended) await recordSuspendedMediaEdit(tx, property.id, ownerId);
     return saved;
   }
@@ -364,10 +373,13 @@ export class MyPropertiesService {
     if (current.length !== dto.mediaIds.length || !current.every((mediaId) => dto.mediaIds.includes(mediaId))) {
       throw new UnprocessableEntityException({ code: 'INVALID_MEDIA_ORDER', message: 'La lista debe contener todos los archivos de ese tipo.' });
     }
-    await this.prisma.$transaction(async (tx) => {
-      await this.touchMedia(tx, ownerId, property);
-      await setPositions(tx, dto.mediaIds);
-    });
+    // El mismo orden no es un cambio.
+    if (!current.every((mediaId, position) => mediaId === dto.mediaIds[position])) {
+      await this.prisma.$transaction(async (tx) => {
+        await this.touchMedia(tx, ownerId, property);
+        await setPositions(tx, dto.mediaIds);
+      });
+    }
     return (await this.findOne(ownerId, id)).media.filter((media) => media.kind === dto.kind);
   }
 
@@ -406,6 +418,10 @@ export class MyPropertiesService {
     await setPositions(tx, items.map((item) => item.id));
   }
 }
+
+/** Tras un rechazo, el primer cambio real permite volver a enviar el anuncio. */
+const editedAfterRejection = (property: Pick<PropertyWithRelations, 'editedSinceRejection'>): { editedSinceRejection?: true } =>
+  (property.editedSinceRejection === false ? { editedSinceRejection: true } : {});
 
 /** Una sola consulta: con decenas de fotos, una por foto alargaría la transacción que bloquea el anuncio. */
 async function setPositions(tx: Prisma.TransactionClient, mediaIds: string[]): Promise<void> {

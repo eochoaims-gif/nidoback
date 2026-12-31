@@ -83,6 +83,8 @@ describe('Anuncio repartido en varias tablas (e2e)', () => {
     const id = await listingInReview(t, owner);
     await expectStatus(review(id, { decision: 'reject', note: 'Faltan fotos' }), 200);
     expect((await get(id)).rejectionReason).toBe('Faltan fotos');
+    // Un rechazado no se reenvía sin cambios.
+    await expectStatus(client(t).patch(mine(id)).set(bearer(owner.accessToken)).send({ title: 'Casa con más fotos' }), 200);
     for (const status of ['draft', 'in_review']) {
       await expectStatus(client(t).post(`${mine(id)}/status`).set(bearer(owner.accessToken)).send({ status }), 200);
     }

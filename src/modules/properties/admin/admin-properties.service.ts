@@ -12,7 +12,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { FilesService } from '../../storage/files.service';
 import type { PropertyFieldChange } from '../domain/live-edit.policy';
 import { recordPropertyHistory, type PropertyHistoryAction } from '../domain/property-history';
-import { currentNote, latestModeration, recordModeration } from '../domain/property-moderation';
+import { currentNote, latestModeration, previousRejections, recordModeration, type PreviousRejection } from '../domain/property-moderation';
 import { closeCheck, pendingCheckWhere, toPendingCheck } from '../domain/sensitive-changes';
 import { isEditedSinceSuspension } from '../domain/suspended-edit';
 import { countOf } from '../domain/property-type.rules';
@@ -92,8 +92,11 @@ export class AdminPropertiesService {
       }),
       this.prisma.property.count({ where }),
     ]);
-    const counts = await this.countMedia(rows.map((row) => row.id));
-    return paginate(rows.map((row) => this.toListItem(row, counts.get(row.id))), total, query.page, query.pageSize);
+    const [counts, rejections] = await Promise.all([
+      this.countMedia(rows.map((row) => row.id)),
+      previousRejections(this.prisma, rows.filter((row) => row.status === PropertyStatus.in_review).map((row) => row.id)),
+    ]);
+    return paginate(rows.map((row) => this.toListItem(row, counts.get(row.id), rejections.get(row.id))), total, query.page, query.pageSize);
   }
 
   /** Indicadores globales, sin filtros. */
@@ -324,6 +327,7 @@ export class AdminPropertiesService {
     }
     // Quien lo publica da por bueno su precio; suspenderlo solo cierra lo pendiente.
     if (to === PropertyStatus.published) Object.assign(data, closeCheck(property));
+    if (action === 'reject') data.editedSinceRejection = false;
     if (action === 'pause') Object.assign(data, closeCheck(), { editedSinceSuspension: false });
     // La condición impide pisar un cambio simultáneo de otro administrador o del anunciante.
     const { count } = await tx.property.updateMany({ where: { id, status: property.status, updatedAt: property.updatedAt }, data });
@@ -359,7 +363,7 @@ export class AdminPropertiesService {
     return counts;
   }
 
-  private toListItem(row: ListRow, mediaCount: MediaCount = { images: 0, videos: 0, documents: 0 }): AdminPropertyListItemDto {
+  private toListItem(row: ListRow, mediaCount: MediaCount = { images: 0, videos: 0, documents: 0 }, previousRejection: PreviousRejection | null = null): AdminPropertyListItemDto {
     const [image] = row.media;
     const completionInput = {
       ...row,
@@ -394,16 +398,19 @@ export class AdminPropertiesService {
       updatedAt: row.updatedAt.toISOString(),
       pendingCheck: toPendingCheck(row),
       editedSinceSuspension: isEditedSinceSuspension(row),
+      previousRejection,
       owner: toOwnerDto(row.owner),
     };
   }
 
-  private toAdmin(property: Prisma.PropertyGetPayload<{ include: typeof adminInclude }>): AdminPropertyDto {
+  private async toAdmin(property: Prisma.PropertyGetPayload<{ include: typeof adminInclude }>): Promise<AdminPropertyDto> {
+    const rejections = await previousRejections(this.prisma, property.status === PropertyStatus.in_review ? [property.id] : []);
     return {
       ...this.mapper.toOwner(property),
       availableTransitions: PropertyStatusMachine.adminTransitions(property),
       pendingCheck: toPendingCheck(property),
       editedSinceSuspension: isEditedSinceSuspension(property),
+      previousRejection: rejections.get(property.id) ?? null,
       owner: { ...toOwnerDto(property.owner), phone: property.owner.phone },
     };
   }
