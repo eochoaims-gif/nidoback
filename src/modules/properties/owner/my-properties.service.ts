@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { DomainEvents, PropertySubmittedEvent, PropertyWithdrawnEvent } from '../../../common/events/domain-events';
+import {
+  DomainEvents, PropertyCheckClosedEvent, PropertySensitiveEditEvent, PropertySubmittedEvent, PropertyWithdrawnEvent,
+} from '../../../common/events/domain-events';
 import { OutboxService } from '../../outbox/outbox.service';
 import { MediaKind, Prisma, PropertyStatus, type PropertyType, type StoredFile } from '../../../generated/prisma/client';
 import { paginate, type Paginated } from '../../../common/dto/pagination.dto';
@@ -9,13 +11,15 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { FilesService, type DirectUploadDto, type DirectUploadRequest } from '../../storage/files.service';
 import { propertyFolder, propertyMediaPolicy } from '../../storage/upload-policies';
 import { AdvertiserEligibilityService, type ListingQuota } from '../advertiser-eligibility.service';
-import { diffLiveEdit, LIVE_STATUSES, type ReviewField } from '../domain/live-edit.policy';
+import { diffLiveEdit, LIVE_STATUSES, type PropertyFieldChange, type ReviewField } from '../domain/live-edit.policy';
 import { ownerHistoryAction, recordPropertyHistory } from '../domain/property-history';
 import { recordModeration } from '../domain/property-moderation';
 import { PropertyStatusMachine } from '../domain/property-status.machine';
 import { clearNotApplicable, notApplicableFields } from '../domain/property-type.rules';
 import { getSubmissionIssues } from '../domain/submission.policy';
 import type { AdvertiserPropertyDto, PropertyMediaDto } from '../property.dto';
+import { markSensitiveEdit, publicContactChanged, toPendingCheck } from '../domain/sensitive-changes';
+import { recordSuspendedEdit, recordSuspendedMediaEdit } from '../domain/suspended-edit';
 import { mediaLimit } from '../domain/media-limits';
 import { propertyInclude, PropertyMapper, type PropertyWithRelations } from '../property.mapper';
 import { toCreateData, toFullProperty, updatePropertyIf, type PropertyData } from '../property-record';
@@ -116,7 +120,16 @@ export class MyPropertiesService {
     const property = await this.load(ownerId, id);
     if (LIVE_STATUSES.includes(property.status)) return this.updateLive(ownerId, property, dto);
     this.assertEditable(property);
-    return this.prisma.$transaction((tx) => this.saveIfUnchanged(tx, property, withTypeRules(dto, property.propertyType)));
+    const data = withTypeRules(dto, property.propertyType);
+    if (property.status !== PropertyStatus.suspended) return this.prisma.$transaction((tx) => this.saveIfUnchanged(tx, property, data));
+
+    const { changes, reviewFields } = diffLiveEdit(toFullProperty(property), data);
+    return this.prisma.$transaction(async (tx) => {
+      const saved = await this.saveIfUnchanged(tx, property, data);
+      const edited: PropertyFieldChange[] = [...changes, ...reviewFields.map((field) => ({ field }))];
+      if (edited.length) await recordSuspendedEdit(tx, property.id, ownerId, edited);
+      return saved;
+    });
   }
 
   /** Anuncio publicado o pausado: guarda al instante lo que no necesita revisión y lo deja en el historial. */
@@ -132,13 +145,21 @@ export class MyPropertiesService {
     const issues = getSubmissionIssues({ ...current, ...data }, images).filter((issue) => !previous.includes(issue));
     if (issues.length) throw new UnprocessableEntityException({ code: 'PROPERTY_INCOMPLETE', message: 'Faltan datos obligatorios.', issues });
 
-    return this.prisma.$transaction(async (tx) => {
-      const saved = await this.saveIfUnchanged(tx, property, data);
+    const sensitive = {
+      contact: publicContactChanged(current, { ...current, ...data }, property.owner.phone),
+      price: 'salePrice' in data || 'rentPrice' in data,
+    };
+    const { saved, notify } = await this.prisma.$transaction(async (tx) => {
+      const result = await this.saveIfUnchanged(tx, property, data);
       await recordPropertyHistory(tx, {
         propertyId: property.id, actorId: ownerId, action: 'edited', fromStatus: property.status, toStatus: property.status, changes,
       });
-      return saved;
+      const isNew = await markSensitiveEdit(tx, property.id, sensitive);
+      if (isNew) await this.outbox.enqueue(tx, DomainEvents.PropertySensitiveEdit, new PropertySensitiveEditEvent(property.id, result.title));
+      return { saved: result, notify: isNew };
     });
+    if (notify) this.outbox.dispatch();
+    return saved;
   }
 
   /** La condición evita guardar en un anuncio que acaba de publicarse, enviarse a revisión o suspenderse. */
@@ -177,7 +198,8 @@ export class MyPropertiesService {
       }
       const {
         id: _id, slug: _slug, status: _status, ownerId: _ownerId, createdAt: _c, updatedAt: _u, publishedAt: _p, expiresAt: _e,
-        moderationNote: _m, featured: _f, featuredUntil: _fu, badge: _b, media: _media, owner: _owner, virtualTour: _tour, ...fields
+        moderationNote: _m, featured: _f, featuredUntil: _fu, badge: _b, approvedSalePrice: _as, approvedRentPrice: _ar,
+        pendingCheckSince: _pc, pendingCheckReasons: _pr, editedSinceSuspension: _es, media: _media, owner: _owner, virtualTour: _tour, ...fields
       } = toFullProperty(source);
       const copy = await this.prisma.property.create({
         data: { ...toCreateData({ ...fields, slug: createSlug(source.title), status: PropertyStatus.draft }), id: copyId, owner: { connect: { id: ownerId } }, media: { create: media } },
@@ -230,6 +252,10 @@ export class MyPropertiesService {
         // Retirado de la revisión por el anunciante: el aviso a administración deja de requerir acción.
         await this.outbox.enqueue(tx, DomainEvents.PropertyWithdrawn, new PropertyWithdrawnEvent(result.id, ownerId));
       }
+      // Deja de verse: no hay nada que comprobar, y volver a publicarlo exige revisión.
+      if (toPendingCheck(property) && !toPendingCheck(result)) {
+        await this.outbox.enqueue(tx, DomainEvents.PropertyCheckClosed, new PropertyCheckClosedEvent(id));
+      }
       return result;
     });
     this.outbox.dispatch();
@@ -240,9 +266,9 @@ export class MyPropertiesService {
 
   async addMedia(ownerId: string, id: string, kind: MediaKind, upload: Express.Multer.File | undefined, text: VideoTextDto): Promise<PropertyMediaDto> {
     assertTextAllowed(kind, text);
-    const count = await this.assertCanAddMedia(ownerId, id, kind);
+    const property = await this.assertCanAddMedia(ownerId, id, kind);
     const file = await this.files.store(ownerId, upload, propertyMediaPolicy(kind, id));
-    return this.attachMedia(ownerId, id, kind, count, file, text);
+    return this.attachMedia(ownerId, property, kind, file, text);
   }
 
   /**
@@ -256,9 +282,9 @@ export class MyPropertiesService {
   }
 
   async completeDirectUpload(ownerId: string, id: string, uploadToken: string, text: VideoTextDto): Promise<PropertyMediaDto> {
-    const count = await this.assertCanAddMedia(ownerId, id, MediaKind.video);
+    const property = await this.assertCanAddMedia(ownerId, id, MediaKind.video);
     const file = await this.files.completeDirectUpload(ownerId, propertyMediaPolicy(MediaKind.video, id), uploadToken, directUploadContext(id));
-    return this.attachMedia(ownerId, id, MediaKind.video, count, file, text);
+    return this.attachMedia(ownerId, property, MediaKind.video, file, text);
   }
 
   /** Título y descripción de un vídeo. Mismas reglas que los archivos: en un anuncio publicado exige revisión. */
@@ -270,7 +296,7 @@ export class MyPropertiesService {
     assertTextAllowed(media.kind, { title, description });
     const saved = await this.prisma.$transaction(async (tx) => {
       // Primero la fila del anuncio: si acaba de enviarse a revisión, no se cambia nada.
-      const updated = await this.saveIfUnchanged(tx, property, {});
+      const updated = await this.touchMedia(tx, ownerId, property);
       const { count } = await tx.propertyMedia.updateMany({ where: { id: mediaId, propertyId: id }, data: { title, description } });
       return count ? updated.media.find((item) => item.id === mediaId) : undefined;
     });
@@ -278,8 +304,17 @@ export class MyPropertiesService {
     return { ...saved, title: title === undefined ? saved.title : title, description: description === undefined ? saved.description : description };
   }
 
-  /** Devuelve cuántos archivos de ese tipo tiene ya el anuncio. */
-  private async assertCanAddMedia(ownerId: string, id: string, kind: MediaKind): Promise<number> {
+  /**
+   * Antes de cambiar archivos, dentro de la transacción: bloquea la fila, comprueba que el anuncio sigue en el mismo
+   * estado (una subida lenta no puede entrar en un anuncio que ya está en revisión) y, si está suspendido, lo registra.
+   */
+  private async touchMedia(tx: Prisma.TransactionClient, ownerId: string, property: PropertyWithRelations): Promise<AdvertiserPropertyDto> {
+    const saved = await this.saveIfUnchanged(tx, property, {});
+    if (property.status === PropertyStatus.suspended) await recordSuspendedMediaEdit(tx, property.id, ownerId);
+    return saved;
+  }
+
+  private async assertCanAddMedia(ownerId: string, id: string, kind: MediaKind): Promise<PropertyWithRelations> {
     const property = await this.load(ownerId, id);
     this.assertEditable(property);
     const count = property.media.filter((media) => media.kind === kind).length;
@@ -287,14 +322,17 @@ export class MyPropertiesService {
     if (count >= limit) {
       throw new UnprocessableEntityException({ code: 'MEDIA_LIMIT_REACHED', message: `Máximo ${limit} archivos de tipo ${kind}.`, kind, limit });
     }
-    return count;
+    return property;
   }
 
-  private async attachMedia(ownerId: string, id: string, kind: MediaKind, count: number, file: StoredFile, { title, description }: VideoTextDto): Promise<PropertyMediaDto> {
+  private async attachMedia(ownerId: string, property: PropertyWithRelations, kind: MediaKind, file: StoredFile, { title, description }: VideoTextDto): Promise<PropertyMediaDto> {
+    const position = property.media.filter((media) => media.kind === kind).length;
     try {
-      const media = await this.prisma.propertyMedia.create({ data: { propertyId: id, kind, position: count, fileId: file.id, title, description } });
-      await this.prisma.property.update({ where: { id }, data: { updatedAt: new Date() } });
-      const saved = this.mapper.toAdvertiser(await this.load(ownerId, id)).media.find((item) => item.id === media.id);
+      const media = await this.prisma.$transaction(async (tx) => {
+        await this.touchMedia(tx, ownerId, property);
+        return tx.propertyMedia.create({ data: { propertyId: property.id, kind, position, fileId: file.id, title, description } });
+      });
+      const saved = this.mapper.toAdvertiser(await this.load(ownerId, property.id)).media.find((item) => item.id === media.id);
       if (!saved) throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Archivo no encontrado.' });
       return saved;
     } catch (error) {
@@ -308,9 +346,15 @@ export class MyPropertiesService {
     this.assertEditable(property);
     const media = property.media.find((item) => item.id === mediaId);
     if (!media) throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Archivo no encontrado.' });
-    if (media.file) await this.files.remove(media.file);
-    else await this.prisma.propertyMedia.delete({ where: { id: mediaId } });
-    await this.reindex(id, media.kind);
+    const { file } = media;
+    await this.prisma.$transaction(async (tx) => {
+      await this.touchMedia(tx, ownerId, property);
+      // El registro del archivo arrastra el del anuncio (en cascada). Si otra petición ya lo quitó, no hay nada que hacer.
+      if (file) await tx.storedFile.deleteMany({ where: { id: file.id } });
+      else await tx.propertyMedia.deleteMany({ where: { id: mediaId } });
+      await this.reindex(tx, id, media.kind);
+    });
+    if (file) await this.files.purgeStorage([file], []);
   }
 
   async reorderMedia(ownerId: string, id: string, dto: ReorderMediaContractDto): Promise<PropertyMediaDto[]> {
@@ -320,9 +364,10 @@ export class MyPropertiesService {
     if (current.length !== dto.mediaIds.length || !current.every((mediaId) => dto.mediaIds.includes(mediaId))) {
       throw new UnprocessableEntityException({ code: 'INVALID_MEDIA_ORDER', message: 'La lista debe contener todos los archivos de ese tipo.' });
     }
-    await this.prisma.$transaction(
-      dto.mediaIds.map((mediaId, position) => this.prisma.propertyMedia.update({ where: { id: mediaId }, data: { position } })),
-    );
+    await this.prisma.$transaction(async (tx) => {
+      await this.touchMedia(tx, ownerId, property);
+      await setPositions(tx, dto.mediaIds);
+    });
     return (await this.findOne(ownerId, id)).media.filter((media) => media.kind === dto.kind);
   }
 
@@ -356,12 +401,19 @@ export class MyPropertiesService {
     }
   }
 
-  private async reindex(propertyId: string, kind: MediaKind): Promise<void> {
-    const items = await this.prisma.propertyMedia.findMany({ where: { propertyId, kind }, orderBy: { position: 'asc' } });
-    await this.prisma.$transaction(
-      items.map((item, position) => this.prisma.propertyMedia.update({ where: { id: item.id }, data: { position } })),
-    );
+  private async reindex(tx: Prisma.TransactionClient, propertyId: string, kind: MediaKind): Promise<void> {
+    const items = await tx.propertyMedia.findMany({ where: { propertyId, kind }, orderBy: { position: 'asc' }, select: { id: true } });
+    await setPositions(tx, items.map((item) => item.id));
   }
+}
+
+/** Una sola consulta: con decenas de fotos, una por foto alargaría la transacción que bloquea el anuncio. */
+async function setPositions(tx: Prisma.TransactionClient, mediaIds: string[]): Promise<void> {
+  if (!mediaIds.length) return;
+  await tx.$executeRaw`
+    UPDATE "PropertyMedia" AS m SET "position" = o."ord" - 1
+    FROM unnest(${mediaIds}::text[]) WITH ORDINALITY AS o("id", "ord")
+    WHERE m."id" = o."id"`;
 }
 
 /** Datos recibidos según el tipo de inmueble (el que llega o, si no llega, el guardado): 422 si alguno no aplica. */

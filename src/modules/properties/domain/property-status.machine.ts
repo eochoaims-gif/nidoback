@@ -1,5 +1,6 @@
-import { Operation, PropertyStatus } from '../../../generated/prisma/client';
+import { Operation, type Property, PropertyStatus } from '../../../generated/prisma/client';
 import { LIVE_STATUSES, type PropertyEditing } from './live-edit.policy';
+import { isEditedSinceSuspension } from './suspended-edit';
 
 /** Quién solicita el cambio de estado. `system` = tareas programadas (vencimientos). */
 export type StatusActor = 'owner' | 'admin' | 'system';
@@ -63,6 +64,12 @@ export class PropertyStatusMachine {
       (transition) =>
         transition.from === from && transition.actors.includes(actor) && (transition.allowedFor?.(operation) ?? true),
     ).map((transition) => transition.to);
+  }
+
+  /** Lo que puede hacer administración: un anuncio editado tras suspenderlo solo vuelve a publicarse con una revisión. */
+  static adminTransitions(property: Pick<Property, 'status' | 'operation' | 'editedSinceSuspension'>): PropertyStatus[] {
+    const transitions = this.availableTransitions(property.status, 'admin', property.operation);
+    return isEditedSinceSuspension(property) ? transitions.filter((status) => status !== PropertyStatus.published) : transitions;
   }
 
   static isEditable(status: PropertyStatus): boolean {

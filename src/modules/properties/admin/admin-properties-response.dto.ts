@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { AdvertiserKind, Operation, PropertyStatus, PropertyType, Role, VerificationStatus } from '../../../generated/prisma/client';
 import type { PropertyFieldChange } from '../domain/live-edit.policy';
 import { PROPERTY_HISTORY_ACTIONS, type PropertyHistoryAction } from '../domain/property-history';
+import { SENSITIVE_REASONS, type SensitiveReason } from '../domain/sensitive-changes';
 import { OwnerPropertyDto } from '../property.dto';
 
 export class MediaCountDto {
@@ -35,6 +36,11 @@ export class AdminPropertyOwnerDto {
   @ApiProperty({ type: String, nullable: true }) planId!: string | null;
 }
 
+export class PendingCheckDto {
+  @ApiProperty({ type: String, format: 'date-time' }) since!: string;
+  @ApiProperty({ enum: SENSITIVE_REASONS, isArray: true }) reasons!: SensitiveReason[];
+}
+
 /** Fila del listado: sin descripción ni archivos completos. */
 export class AdminPropertyListItemDto {
   @ApiProperty({ type: String }) id!: string;
@@ -62,12 +68,15 @@ export class AdminPropertyListItemDto {
   @ApiProperty({ type: String, nullable: true, format: 'date-time' }) expiresAt!: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt!: string;
   @ApiProperty({ type: String, format: 'date-time' }) updatedAt!: string;
+  @ApiProperty({ type: () => PendingCheckDto, nullable: true, description: 'Cambios sensibles posteriores a la aprobación, sin comprobar. Solo en `published` y `paused`.' }) pendingCheck!: PendingCheckDto | null;
+  @ApiProperty({ type: Boolean, description: 'Editado tras suspenderlo: no se puede reactivar, tiene que pasar por revisión.' }) editedSinceSuspension!: boolean;
   @ApiProperty({ type: () => AdminPropertyOwnerDto }) owner!: AdminPropertyOwnerDto;
 }
 
 export class AdminPropertyStatsDto {
   @ApiProperty({ type: Number }) total!: number;
   @ApiProperty({ type: 'object', additionalProperties: { type: 'number' } }) byStatus!: Record<PropertyStatus, number>;
+  @ApiProperty({ type: Number, description: 'Anuncios con cambios sensibles por comprobar.' }) pendingCheck!: number;
 }
 
 export class PropertyHistoryItemDto {
@@ -78,13 +87,14 @@ export class PropertyHistoryItemDto {
   @ApiProperty({ type: String, nullable: true }) note!: string | null;
   @ApiProperty({ type: () => HistoryActorDto, nullable: true, description: 'null = sistema o cuenta eliminada.' }) actor!: HistoryActorDto | null;
   @ApiProperty({ type: String, nullable: true }) bulkId!: string | null;
-  @ApiProperty({ type: 'array', items: { type: 'object', properties: { field: { type: 'string' }, from: {}, to: {} }, required: ['field'] }, nullable: true, description: 'Solo en `edited`: campos cambiados por el anunciante en un anuncio publicado o pausado.' }) changes!: PropertyFieldChange[] | null;
+  @ApiProperty({ type: 'array', items: { type: 'object', properties: { field: { type: 'string' }, from: {}, to: {} }, required: ['field'] }, nullable: true, description: 'Solo en `edited`: campos cambiados por el anunciante en un anuncio publicado, pausado o suspendido (`media` = archivos).' }) changes!: PropertyFieldChange[] | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt!: string;
 }
 
 export class BulkPreviewResultDto {
   @ApiProperty({ type: Number }) matched!: number;
   @ApiProperty({ type: Number, description: 'Cuántos admiten la acción ahora mismo.' }) eligible!: number;
+  @ApiProperty({ type: String, format: 'date-time', description: 'Hora del servidor: enviarla como `asOf` al aplicar la acción.' }) asOf!: string;
 }
 
 export class BulkResultDto {
@@ -98,5 +108,7 @@ export class AdminPropertyOwnerDetailDto extends AdminPropertyOwnerDto {
 }
 
 export class AdminPropertyDto extends OwnerPropertyDto {
+  @ApiProperty({ type: () => PendingCheckDto, nullable: true, description: 'Cambios sensibles posteriores a la aprobación, sin comprobar. Solo en `published` y `paused`.' }) pendingCheck!: PendingCheckDto | null;
+  @ApiProperty({ type: Boolean, description: 'Editado tras suspenderlo: no se puede reactivar, tiene que pasar por revisión.' }) editedSinceSuspension!: boolean;
   @ApiProperty({ type: () => AdminPropertyOwnerDetailDto }) owner!: AdminPropertyOwnerDetailDto;
 }

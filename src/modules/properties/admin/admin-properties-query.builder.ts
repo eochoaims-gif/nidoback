@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { MediaKind, type Prisma } from '../../../generated/prisma/client';
 import { rangeEnd, rangeStart } from '../../../common/utils/date-range';
+import { pendingCheckWhere } from '../domain/sensitive-changes';
 import type { AdminPropertiesFilterDto, AdminPropertySortField } from './admin-properties.dto';
 
 /** Traduce los filtros del listado de administración. Lanza `INVALID_RANGE` si un rango está invertido. */
@@ -35,6 +36,7 @@ export function buildAdminPropertiesWhere(filter: AdminPropertiesFilterDto): Pri
   if (filter.hasImages !== undefined) {
     and.push({ media: { [filter.hasImages ? 'some' : 'none']: { kind: MediaKind.image } } });
   }
+  if (filter.pendingCheck !== undefined) and.push(filter.pendingCheck ? pendingCheckWhere : { NOT: pendingCheckWhere });
   if (filter.createdFrom) and.push({ createdAt: { gte: rangeStart(filter.createdFrom) } });
   if (filter.createdTo) and.push({ createdAt: rangeEnd(filter.createdTo) });
   if (filter.publishedFrom) and.push({ publishedAt: { gte: rangeStart(filter.publishedFrom) } });

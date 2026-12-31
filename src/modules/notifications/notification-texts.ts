@@ -35,6 +35,10 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "title": "Nuevo anuncio por revisar",
       "message": "«{property}» se envió a revisión y espera su decisión."
     },
+    "property_sensitive_edit": {
+      "title": "Cambio por comprobar en un anuncio",
+      "message": "«{property}» cambió el contacto o bajó mucho de precio después de aprobarse. Compruébelo en Propiedades."
+    },
     "property_reported": {
       "title": "Anuncio denunciado",
       "message": "«{property}» recibió una denuncia y espera su revisión."
@@ -92,6 +96,10 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
     "property_submitted": {
       "title": "New listing to review",
       "message": "“{property}” was submitted for review and is awaiting your decision."
+    },
+    "property_sensitive_edit": {
+      "title": "Listing change to check",
+      "message": "The contact details or price of “{property}” changed significantly after approval. Check it under Properties."
     },
     "property_reported": {
       "title": "Listing reported",
@@ -151,6 +159,10 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "title": "Neues Inserat zur Prüfung",
       "message": "«{property}» wurde zur Prüfung eingereicht und wartet auf Ihre Entscheidung."
     },
+    "property_sensitive_edit": {
+      "title": "Änderung an einem Inserat prüfen",
+      "message": "Bei «{property}» wurden nach der Freigabe die Kontaktdaten geändert oder der Preis stark gesenkt. Prüfen Sie es unter Immobilien."
+    },
     "property_reported": {
       "title": "Inserat gemeldet",
       "message": "«{property}» wurde gemeldet und wartet auf Ihre Prüfung."
@@ -209,6 +221,10 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
       "title": "Nouvelle annonce à examiner",
       "message": "« {property} » a été soumise à révision et attend votre décision."
     },
+    "property_sensitive_edit": {
+      "title": "Modification d'une annonce à vérifier",
+      "message": "Les coordonnées de « {property} » ont changé ou son prix a fortement baissé après son approbation. Vérifiez-la dans Biens."
+    },
     "property_reported": {
       "title": "Annonce signalée",
       "message": "« {property} » a été signalée et attend votre examen."
@@ -266,6 +282,10 @@ const TEXTS: Record<Locale, Partial<Record<NotificationType, { title: string; me
     "property_submitted": {
       "title": "Nuovo annuncio da verificare",
       "message": "«{property}» è stato inviato per la verifica e attende la sua decisione."
+    },
+    "property_sensitive_edit": {
+      "title": "Modifica di un annuncio da controllare",
+      "message": "I contatti di «{property}» sono cambiati o il prezzo è diminuito molto dopo l'approvazione. Lo controlli in Immobili."
     },
     "property_reported": {
       "title": "Annuncio segnalato",

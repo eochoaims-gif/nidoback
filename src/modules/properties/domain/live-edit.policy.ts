@@ -26,9 +26,12 @@ const INSTANT_FIELDS = {
 export type ReviewField = (typeof REVIEW_FIELDS)[keyof typeof REVIEW_FIELDS] | 'media';
 export type InstantField = (typeof INSTANT_FIELDS)[keyof typeof INSTANT_FIELDS];
 
-/** `from` y `to` faltan en `contact`: los datos personales no se copian al historial. */
+/**
+ * `from` y `to` faltan en `contact`: los datos personales no se copian al historial. También en los campos que
+ * exigen revisión y en `media`, que solo se registran al editar un anuncio suspendido.
+ */
 export interface PropertyFieldChange {
-  field: InstantField;
+  field: InstantField | ReviewField;
   from?: string | number | string[] | null;
   to?: string | number | string[] | null;
 }

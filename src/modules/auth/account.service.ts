@@ -80,6 +80,8 @@ export class AccountService {
       advertiser: advertiser && { ...advertiser, id: undefined, userId: undefined, planId: undefined },
       properties: properties.map(toFullProperty).map(({ media, ...property }) => ({
         ...property,
+        // Control interno contra el fraude: no se revela qué cambios lo activan.
+        approvedSalePrice: undefined, approvedRentPrice: undefined, pendingCheckSince: undefined, pendingCheckReasons: undefined, editedSinceSuspension: undefined,
         media: media.map(({ file, ...item }) => ({
           ...item,
           fileId: undefined,

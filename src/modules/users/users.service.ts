@@ -1,5 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { DomainEvents, PropertySensitiveEditEvent } from '../../common/events/domain-events';
 import { PrismaService } from '../../prisma/prisma.service';
+import { OutboxService } from '../outbox/outbox.service';
+import { markAccountPhoneChange } from '../properties/domain/sensitive-changes';
 import { FilesService } from '../storage/files.service';
 import { AvatarService } from './avatar.service';
 import type { UpdateMeDto } from './dto/users.dto';
@@ -11,6 +14,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly files: FilesService,
     private readonly avatars: AvatarService,
+    private readonly outbox: OutboxService,
   ) {}
 
   toDto(user: UserWithAvatar): UserDto {
@@ -24,17 +28,27 @@ export class UsersService {
   }
 
   async updateMe(userId: string, dto: UpdateMeDto): Promise<UserDto> {
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        name: dto.name,
-        region: dto.region,
-        language: dto.language ? fromApiLocale(dto.language) : undefined,
-        // undefined = no cambia; null (o "") = lo elimina.
-        phone: dto.phone,
-      },
-      include: userInclude,
+    const data = {
+      name: dto.name,
+      region: dto.region,
+      language: dto.language ? fromApiLocale(dto.language) : undefined,
+      // undefined = no cambia; null (o "") = lo elimina.
+      phone: dto.phone,
+    };
+    if (dto.phone === undefined) return this.toDto(await this.prisma.user.update({ where: { id: userId }, data, include: userInclude }));
+
+    // El teléfono de la cuenta puede ser el que publican sus anuncios: administración debe poder comprobarlo.
+    const { user, marked } = await this.prisma.$transaction(async (tx) => {
+      const before = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { phone: true } });
+      const updated = await tx.user.update({ where: { id: userId }, data, include: userInclude });
+      const listings = await markAccountPhoneChange(tx, userId, before.phone, updated.phone);
+      // Un solo aviso aunque afecte a cientos de anuncios: todos quedan en la cola.
+      if (listings.length) {
+        await this.outbox.enqueue(tx, DomainEvents.PropertySensitiveEdit, new PropertySensitiveEditEvent(listings[0].id, listings[0].title));
+      }
+      return { user: updated, marked: listings.length };
     });
+    if (marked) this.outbox.dispatch();
     return this.toDto(user);
   }
 

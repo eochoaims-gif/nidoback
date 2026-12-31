@@ -125,7 +125,7 @@ export class ListingLimitsDto {
 export class AdvertiserPropertyDto {
   @ApiProperty({ type: String }) id!: string;
   @ApiProperty({ enum: PropertyStatus, enumName: 'PropertyStatus' }) status!: PropertyStatus;
-  @ApiProperty({ type: String, nullable: true, description: 'Motivo de administración si el anuncio está rechazado o suspendido.' }) rejectionReason!: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Motivo de administración si el anuncio está rechazado, suspendido o en borrador con una observación vigente.' }) rejectionReason!: string | null;
   @ApiProperty({ type: String, nullable: true }) publicSlug!: string | null;
   @ApiProperty({ type: () => [PropertyMediaDto] }) media!: PropertyMediaDto[];
   @ApiProperty({ type: () => ListingLimitsDto }) limits!: ListingLimitsDto;

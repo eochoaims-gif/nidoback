@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { whatsappNumber } from '../../common/utils/phone';
-import { MediaKind, Operation, Prisma } from '../../generated/prisma/client';
+import { MediaKind, Operation, Prisma, PropertyStatus } from '../../generated/prisma/client';
 import { FilesService } from '../storage/files.service';
-import { PropertyStatusMachine, type StatusActor } from './domain/property-status.machine';
+import { PropertyStatusMachine } from './domain/property-status.machine';
 import { mediaLimit } from './domain/media-limits';
+import { publicPhone } from './domain/sensitive-changes';
 import { countOf } from './domain/property-type.rules';
 import { getCompletionPercentage, getSubmissionIssues } from './domain/submission.policy';
 import { fromOperation, fromPropertyType, splitAmenities, toPublicOperation } from './contract-codes';
@@ -22,6 +23,9 @@ export const propertyInclude = {
 } satisfies Prisma.PropertyInclude;
 
 export type PropertyWithRelations = Prisma.PropertyGetPayload<{ include: typeof propertyInclude }>;
+
+/** En borrador, la observación sigue vigente hasta que el anunciante vuelve a enviar el anuncio. */
+const SHOWS_NOTE: readonly PropertyStatus[] = [PropertyStatus.draft, PropertyStatus.rejected, PropertyStatus.suspended];
 
 const round = (value: number | null, decimals = 3) =>
   value === null ? null : Math.round(value * 10 ** decimals) / 10 ** decimals;
@@ -68,7 +72,7 @@ export class PropertyMapper {
         name: property.contactName,
         role: advertiser?.companyName || '',
         email: property.contactEmail,
-        phone: contactPhone(property),
+        phone: publicPhone(property, property.owner.phone),
         whatsapp: whatsappNumber(property.whatsappPhone),
       },
       publishedAt: property.publishedAt?.toISOString() ?? null,
@@ -96,7 +100,7 @@ export class PropertyMapper {
     return {
       id: property.id,
       status: property.status,
-      rejectionReason: property.status === 'rejected' || property.status === 'suspended' ? property.moderationNote : null,
+      rejectionReason: SHOWS_NOTE.includes(property.status) ? property.moderationNote : null,
       publicSlug: property.status === 'published' ? property.slug : null,
       media: property.media.map((media) => ({
         id: media.id,
@@ -147,7 +151,7 @@ export class PropertyMapper {
         useAccountContact: property.useRegistrationContact,
         name: property.contactName,
         email: property.contactEmail,
-        phone: contactPhone(property),
+        phone: publicPhone(property, property.owner.phone),
         whatsapp: property.whatsappPhone || null,
       },
       slug: property.slug,
@@ -163,7 +167,7 @@ export class PropertyMapper {
     };
   }
 
-  toOwner(row: PropertyWithRelations, actor: StatusActor = 'owner'): OwnerPropertyDto {
+  toOwner(row: PropertyWithRelations): OwnerPropertyDto {
     const property = toFullProperty(row);
     const images = this.mediaOf(property, MediaKind.image);
     const issues = getSubmissionIssues(property, images.length);
@@ -171,7 +175,7 @@ export class PropertyMapper {
       id: property.id,
       slug: property.slug,
       status: property.status,
-      availableTransitions: PropertyStatusMachine.availableTransitions(property.status, actor, property.operation),
+      availableTransitions: PropertyStatusMachine.availableTransitions(property.status, 'owner', property.operation),
       editable: PropertyStatusMachine.isEditable(property.status),
       editing: PropertyStatusMachine.editing(property.status),
       completion: { percentage: getCompletionPercentage(issues), issues },
@@ -243,13 +247,4 @@ export class PropertyMapper {
 export function primaryPrice(property: { operation: Operation; salePrice: number | null; rentPrice: number | null }): number {
   if (property.operation === Operation.arriendo) return property.rentPrice ?? 0;
   return property.salePrice ?? property.rentPrice ?? 0;
-}
-
-/**
- * Con «usar datos de la cuenta», el teléfono de contacto es el de la cuenta (si lo tiene); si no, el propio
- * del anuncio. Nunca se modifica el teléfono de la cuenta desde el anuncio.
- */
-function contactPhone(property: { useRegistrationContact: boolean; contactPhone: string; owner?: { phone?: string | null } | null }): string | null {
-  if (property.useRegistrationContact && property.owner?.phone) return property.owner.phone;
-  return property.contactPhone || null;
 }

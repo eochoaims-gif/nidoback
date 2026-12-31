@@ -3,7 +3,7 @@ import { applyDecorators } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsISO8601, IsObject, IsOptional, IsString, IsUUID,
-  Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested,
+  Matches, Max, MaxLength, Min, MinLength, ValidateBy, ValidateIf, ValidateNested, isISO8601,
 } from 'class-validator';
 import { AdvertiserKind, Operation, PropertyStatus, PropertyType, VerificationStatus } from '../../../generated/prisma/client';
 import type { PropertyAdminStatusAction, PropertyReviewDecision } from '../../../common/events/domain-events';
@@ -52,6 +52,7 @@ export class AdminPropertiesFilterDto {
   @Text(40) planId?: string;
   @Flag() featured?: boolean;
   @Flag('`false` = anuncios sin fotos.') hasImages?: boolean;
+  @Flag('`true` = con cambios de contacto o de precio por comprobar.') pendingCheck?: boolean;
   @Int() minPrice?: number;
   @Int() maxPrice?: number;
   @Int(50) minBedrooms?: number;
@@ -121,6 +122,10 @@ export class ChangeAdminStatusDto {
   @ExpectedUpdatedAt() expectedUpdatedAt?: string;
 }
 
+export class CheckPropertyDto {
+  @ExpectedUpdatedAt() expectedUpdatedAt?: string;
+}
+
 export class UpdateHighlightDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() featured?: boolean;
 
@@ -139,6 +144,20 @@ const NOTE_REQUIRED: readonly AdminPropertyAction[] = ['reject', 'request_change
 
 const PropertyIds = (max: number) =>
   applyDecorators(IsArray(), ArrayMaxSize(max), ArrayUnique(), Matches(LEGACY_PROPERTY_ID, { each: true }));
+
+/** `{ [id]: fecha ISO }`, como máximo un id por anuncio seleccionable. */
+const IsVersionMap = () =>
+  ValidateBy({
+    name: 'isVersionMap',
+    validator: {
+      validate: (value: unknown) => {
+        if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+        const entries = Object.entries(value);
+        return entries.length <= BULK_MAX_ITEMS && entries.every(([id, date]) => LEGACY_PROPERTY_ID.test(id) && isISO8601(date, { strict: true }));
+      },
+      defaultMessage: () => 'versions debe asociar cada id con una fecha ISO 8601.',
+    },
+  });
 
 export class BulkSelectionDto {
   @ApiProperty({ enum: ['ids', 'filter'] })
@@ -208,4 +227,17 @@ export class BulkActionDto {
   @IsInt()
   @Min(0)
   expectedCount?: number;
+
+  @ApiPropertyOptional({
+    type: 'object', additionalProperties: { type: 'string', format: 'date-time' },
+    description: 'id → `updatedAt` que vio el administrador. Los que cambiaron van a `skipped` con `stale_property`; un id ausente no se comprueba.',
+  })
+  @IsOptional()
+  @IsVersionMap()
+  versions?: Record<string, string>;
+
+  @ApiPropertyOptional({ type: String, format: 'date-time', description: '`asOf` de la vista previa. Los anuncios cambiados después van a `skipped` con `stale_property`.' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  asOf?: string;
 }

@@ -301,7 +301,7 @@ Prefijo `/api/v1`. Documentación interactiva en `/api/v1/docs` (desactivada en 
 | GET | `/admin/stats` | Resumen del panel. |
 | GET · GET `properties` | `/admin/analytics` | Analítica de la plataforma (`days=7\|30\|90\|365`): audiencia, actividad, revisión y ciudades; y anuncios ordenables por rendimiento. |
 | GET · GET `stats` · GET `:id` · GET `:id/history` · GET `:id/media/:mediaId/file` | `/admin/properties` | Listado con filtros y orden (hasta 100 por página), recuento por estado, detalle, historial y descarga de archivos. |
-| POST `:id/review` · POST `:id/status` · PATCH `:id/highlight` | `/admin/properties` | Moderación (`approve`, `reject`, `request_changes`), pausa y reactivación, y destacados. |
+| POST `:id/review` · POST `:id/status` · POST `:id/check` · PATCH `:id/highlight` | `/admin/properties` | Moderación (`approve`, `reject`, `request_changes`), pausa y reactivación, comprobación de cambios sensibles y destacados. |
 | POST `bulk/preview` · POST `bulk` | `/admin/properties` | Acciones masivas por ids (100) o por filtro (500). |
 | GET · GET `stats` · GET `:id` · POST `:id/resolve` | `/admin/property-reports` | Denuncias agrupadas por anuncio (`dismiss`, `uphold`, `suspend`). |
 | GET · GET `:userId` · GET `:userId/documents/:kind/file` · POST `:userId/review` | `/admin/advertisers` | Verificación (`approve`, `reject`, `request_changes`, `suspend`). |
@@ -340,6 +340,7 @@ Moderación / anunciante ──(1 transacción: cambio + INSERT OutboxEvent)─�
 | `property.withdrawn` | Resuelve el aviso de los admins | — |
 | `property.status_changed_by_admin` | Dueño del anuncio | `property_paused` / `property_reactivated` |
 | `property.reported` | Todos los administradores | `property_reported` |
+| `property.sensitive_edit` | Todos los administradores | `property_sensitive_edit` |
 | `property.report_resolved` | Quien denunció con su cuenta (+ resuelve el aviso de los admins) | `report_upheld` / `report_dismissed` |
 | `property.expiring` | Dueño (una vez por publicación: `dedupeKey`) | `property_expiring` |
 | `advertiser.verification.reviewed` | Anunciante | `verification_*` |
@@ -412,9 +413,11 @@ Contrato: `nido-marketplace/docs/contrato-admin-propiedades.md`. Reparto de los 
 - **Cambios simultáneos:** `review` y `status` aceptan `expectedUpdatedAt`; si el anuncio cambió, `409 stale_property`. Aunque no se envíe, dos decisiones a la vez nunca se aplican las dos.
 - **Quién detiene el anuncio:** `paused` es la pausa del anunciante, que él mismo reactiva al instante. Lo que detiene administración (`pause`, o bloquear o suspender la cuenta) pasa a `suspended`: el anunciante ve el motivo en `rejectionReason`, puede corregirlo y solo puede enviarlo a revisión. Un anuncio suspendido no consume cupo del plan.
 - **Reactivar (`suspended` → `published`):** `409 invalid_status_transition` si el anuncio venció y `409 owner_not_active` si el anunciante está bloqueado o suspendido.
+- **Suspendido y editado:** si el anunciante cambia datos o archivos después de la suspensión (`editedSinceSuspension`), administración ya no puede reactivarlo (`409 edited_since_suspension`): vuelve al catálogo pasando por revisión.
+- **Cambios sensibles (`pendingCheck`):** en un anuncio publicado o pausado, cambiar el contacto público o bajar mucho el precio (umbral en `domain/sensitive-changes.ts`) no lo retira, pero lo pone en la cola `GET /admin/properties?pendingCheck=true` y avisa a administración. El precio se compara con el último aprobado o comprobado, así que varias bajadas pequeñas se suman. También cuenta cambiar el teléfono de la cuenta si el anuncio lo publica (un solo aviso para todos los afectados). Se cierra con `POST :id/check`, al aprobar o al suspender.
 - **Historial (`PropertyStatusHistory`):** se escribe en la misma transacción que cada cambio de estado (anunciante, administración, bloqueo o suspensión de la cuenta y vencimiento). Empieza vacío para los anuncios anteriores. Es la auditoría interna: puede llevar motivos que el anunciante no ve.
 - **Moderación (`PropertyModerationLog`):** cada paso por revisión, con la nota que ve el anunciante. La vigente es la última.
-- **Acciones masivas:** una transacción y un aviso por anuncio; los que no admiten la acción vuelven en `skipped`. Con `mode: filter` hay que enviar `expectedCount` (`409 bulk_scope_changed` si cambió).
+- **Acciones masivas:** una transacción y un aviso por anuncio; los que no admiten la acción vuelven en `skipped`. Con `mode: filter` hay que enviar `expectedCount` (`409 bulk_scope_changed` si cambió). Para actuar solo sobre lo que se vio: `versions` (id → `updatedAt`) en modo `ids`, o el `asOf` de la vista previa en modo `filter`; lo que cambió después se omite con `stale_property`.
 - **Fechas:** un día sin hora (`2026-12-31`) se interpreta en hora suiza e incluye el día completo.
 
 ## Rendimiento de los anuncios
@@ -544,6 +547,7 @@ pnpm test:e2e                                    # aplica las migraciones, vací
 | `account` · `terms-acceptance` | Exportación, eliminación de la cuenta y constancia de los términos. |
 | `admin-properties` · `admin-lists` · `admin-plans-users` · `admin-team` | Panel: moderación y cambios simultáneos, listados, planes, usuarios y administradores. |
 | `live-edit` · `property-split` · `phone-and-admin-notice` | Edición de anuncios publicados, reparto en tablas, reglas por tipo, teléfonos y WhatsApp. |
+| `review-control` | Motivo visible en borrador, cambios sensibles, suspendidos editados, archivos durante el envío y acciones masivas sobre lo que se vio. |
 | `performance` · `analytics` · `property-reports` | Visitas y contactos, analítica y denuncias. |
 | `realtime-notifications` · `email` | Stream, outbox, Web Push, cola de correos y verificación. |
 | `services-orders` · `services-orders-disabled` | Servicios, pedidos y avisos de pago, con el cobro encendido y apagado. |
@@ -575,6 +579,8 @@ Cada archivo usa su propia instancia de la API, un buzón en memoria (`MemoryMai
 - El cupo cuenta los anuncios en `in_review`, `published` y `paused`; el límite es el del plan más las plazas adicionales vigentes.
 - Los planes de pago único (`private`, 60 días) fijan `expiresAt` al aprobar; 7 días antes se notifica `property_expiring`.
 - Para enviar a revisión se aplican las mismas reglas que el asistente del frontend, **más al menos 1 imagen**. La superficie obligatoria depende del tipo: `area`, o `lotArea` en terrenos.
+- Si el estado del anuncio cambia mientras se sube, ordena o quita un archivo, la operación responde `409 stale_property` y no guarda nada.
+- `rejectionReason` muestra la observación de administración en `rejected`, `suspended` y `draft`, hasta que se vuelve a enviar.
 - Al suspender una cuenta, sus anuncios publicados pasan a suspendidos (`suspended`).
 
 **Archivos**

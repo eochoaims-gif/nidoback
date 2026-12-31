@@ -4,7 +4,7 @@ import {
   FileVisibility, MediaKind, Prisma, PropertyStatus, VerificationStatus,
 } from '../../../generated/prisma/client';
 import { paginate, type Paginated } from '../../../common/dto/pagination.dto';
-import { DomainEvents, PropertyReviewedEvent, PropertyStatusChangedByAdminEvent } from '../../../common/events/domain-events';
+import { DomainEvents, PropertyCheckClosedEvent, PropertyReviewedEvent, PropertyStatusChangedByAdminEvent } from '../../../common/events/domain-events';
 import { reportError } from '../../../common/monitoring/error-reporting';
 import { SecurityEvents } from '../../../common/security/security-events.service';
 import { OutboxService } from '../../outbox/outbox.service';
@@ -13,6 +13,8 @@ import { FilesService } from '../../storage/files.service';
 import type { PropertyFieldChange } from '../domain/live-edit.policy';
 import { recordPropertyHistory, type PropertyHistoryAction } from '../domain/property-history';
 import { currentNote, latestModeration, recordModeration } from '../domain/property-moderation';
+import { closeCheck, pendingCheckWhere, toPendingCheck } from '../domain/sensitive-changes';
+import { isEditedSinceSuspension } from '../domain/suspended-edit';
 import { countOf } from '../domain/property-type.rules';
 import { PropertyStatusMachine } from '../domain/property-status.machine';
 import { getCompletionPercentage, getSubmissionIssues } from '../domain/submission.policy';
@@ -20,7 +22,7 @@ import { primaryPrice, propertyInclude, PropertyMapper } from '../property.mappe
 import { buildAdminPropertiesOrderBy, buildAdminPropertiesWhere } from './admin-properties-query.builder';
 import {
   BULK_MAX_ITEMS, type AdminPropertiesQueryDto, type AdminPropertyAction, type BulkActionDto, type BulkPreviewDto, type BulkSelectionDto,
-  type ChangeAdminStatusDto, type ReviewPropertyDto, type UpdateHighlightDto,
+  type ChangeAdminStatusDto, type CheckPropertyDto, type ReviewPropertyDto, type UpdateHighlightDto,
 } from './admin-properties.dto';
 import type {
   AdminPropertyDto, AdminPropertyListItemDto, AdminPropertyOwnerDto, AdminPropertyStatsDto, BulkPreviewResultDto, BulkResultDto, PropertyHistoryItemDto,
@@ -40,6 +42,7 @@ const listSelect = {
   id: true, slug: true, status: true, title: true, operation: true, propertyType: true, salePrice: true, rentPrice: true,
   city: true, neighborhood: true, postalCode: true, area: true, bedrooms: true, featured: true, badge: true, moderationLogs: latestModeration,
   publishedAt: true, expiresAt: true, createdAt: true, updatedAt: true,
+  pendingCheckSince: true, pendingCheckReasons: true, editedSinceSuspension: true,
   // Solo para calcular el porcentaje de completado; no se devuelven.
   address: true, latitude: true, longitude: true, lotArea: true,
   detail: { select: { description: true, yearBuilt: true } }, contact: { select: { contactName: true, contactEmail: true } },
@@ -95,10 +98,13 @@ export class AdminPropertiesService {
 
   /** Indicadores globales, sin filtros. */
   async stats(): Promise<AdminPropertyStatsDto> {
-    const groups = await this.prisma.property.groupBy({ by: ['status'], _count: { _all: true } });
+    const [groups, pendingCheck] = await Promise.all([
+      this.prisma.property.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.property.count({ where: pendingCheckWhere }),
+    ]);
     const byStatus = Object.fromEntries(Object.values(PropertyStatus).map((status) => [status, 0])) as Record<PropertyStatus, number>;
     for (const group of groups) byStatus[group.status] = group._count._all;
-    return { total: groups.reduce((sum, group) => sum + group._count._all, 0), byStatus };
+    return { total: groups.reduce((sum, group) => sum + group._count._all, 0), byStatus, pendingCheck };
   }
 
   /** Archivo de un anuncio, también los documentos privados: cada acceso a uno privado queda registrado. */
@@ -154,6 +160,24 @@ export class AdminPropertiesService {
     return this.applyAndLoad(adminId, id, dto.action, dto);
   }
 
+  /** Da por comprobados los cambios sensibles; el precio actual pasa a ser la referencia. */
+  async check(adminId: string, id: string, { expectedUpdatedAt }: CheckPropertyDto): Promise<AdminPropertyDto> {
+    await this.prisma.$transaction(async (tx) => {
+      const property = await tx.property.findUnique({
+        where: { id }, select: { status: true, updatedAt: true, salePrice: true, rentPrice: true, pendingCheckSince: true, pendingCheckReasons: true },
+      });
+      if (!property) throw notFound();
+      if (expectedUpdatedAt && new Date(expectedUpdatedAt).getTime() !== property.updatedAt.getTime()) throw stale();
+      if (!toPendingCheck(property)) throw new ConflictException({ code: 'NOTHING_TO_CHECK', message: 'No hay cambios por comprobar.' });
+      const { count } = await tx.property.updateMany({ where: { id, status: property.status, updatedAt: property.updatedAt }, data: closeCheck(property) });
+      if (!count) throw stale();
+      await recordPropertyHistory(tx, { propertyId: id, actorId: adminId, action: 'checked', fromStatus: property.status, toStatus: property.status });
+      await this.outbox.enqueue(tx, DomainEvents.PropertyCheckClosed, new PropertyCheckClosedEvent(id));
+    });
+    this.outbox.dispatch();
+    return this.findOne(id);
+  }
+
   async updateHighlight(adminId: string, id: string, dto: UpdateHighlightDto): Promise<AdminPropertyDto> {
     const updated = await this.prisma.$transaction(async (tx) => {
       const current = await tx.property.findUnique({ where: { id }, select: { featured: true } });
@@ -176,19 +200,21 @@ export class AdminPropertiesService {
   // ───────── Acciones masivas ─────────
 
   async previewBulk(dto: BulkPreviewDto): Promise<BulkPreviewResultDto> {
+    // Antes de contar: un cambio durante la consulta cuenta como posterior.
+    const asOf = new Date().toISOString();
     const where = this.selectionWhere(dto.selection);
     const [matched, eligible] = await Promise.all([
       this.prisma.property.count({ where }),
       this.prisma.property.count({ where: { AND: [where, eligibleWhere(dto.action)] } }),
     ]);
-    return { matched, eligible };
+    return { matched, eligible, asOf };
   }
 
   /** Una transacción por anuncio: los que no admiten la acción vuelven en `skipped` sin afectar al resto. */
   async runBulk(adminId: string, dto: BulkActionDto): Promise<BulkResultDto> {
     const rows = await this.prisma.property.findMany({
       where: this.selectionWhere(dto.selection),
-      select: { id: true },
+      select: { id: true, updatedAt: true },
       orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
       take: BULK_MAX_ITEMS + 1,
     });
@@ -209,9 +235,14 @@ export class AdminPropertiesService {
         ? dto.selection.ids!.filter((id) => !found.has(id) && !excluded.has(id)).map((id) => ({ id, reason: 'property_not_found' }))
         : [],
     };
-    for (const { id } of rows) {
+    const versions = new Map(Object.entries(dto.versions ?? {}));
+    const asOf = dto.asOf === undefined ? null : new Date(dto.asOf);
+    for (const { id, updatedAt } of rows) {
       try {
-        await this.apply(adminId, id, dto.action, { note: dto.note, bulkId: result.bulkId });
+        if (asOf && updatedAt > asOf) throw stale();
+        // Con `asOf`, tampoco puede cambiar entre esta lectura y su turno.
+        const expectedUpdatedAt = versions.get(id) ?? (asOf ? updatedAt.toISOString() : undefined);
+        await this.apply(adminId, id, dto.action, { note: dto.note, bulkId: result.bulkId, expectedUpdatedAt });
         result.succeeded.push(id);
       } catch (error) {
         result.skipped.push({ id, reason: this.skipReason(error, id) });
@@ -262,6 +293,7 @@ export class AdminPropertiesService {
       where: { id },
       select: {
         ownerId: true, title: true, status: true, operation: true, updatedAt: true, expiresAt: true,
+        salePrice: true, rentPrice: true, pendingCheckSince: true, editedSinceSuspension: true,
         owner: { select: { blockedAt: true, advertiser: { select: { verificationStatus: true, plan: { select: { durationDays: true } } } } } },
       },
     });
@@ -276,6 +308,9 @@ export class AdminPropertiesService {
         message: expired ? 'El anuncio ha vencido.' : `No se puede aplicar "${action}" a un anuncio en estado ${property.status}.`,
       });
     }
+    if (action === 'reactivate' && property.editedSinceSuspension) {
+      throw new ConflictException({ code: 'EDITED_SINCE_SUSPENSION', message: 'El anunciante lo cambió después de la suspensión: debe pasar por revisión.' });
+    }
     const suspended = property.owner.advertiser?.verificationStatus === VerificationStatus.suspended;
     if (action === 'reactivate' && (property.owner.blockedAt || suspended)) {
       throw new ConflictException({ code: 'OWNER_NOT_ACTIVE', message: 'El anunciante está bloqueado o suspendido.' });
@@ -287,6 +322,9 @@ export class AdminPropertiesService {
       data.publishedAt = now;
       data.expiresAt = durationDays ? new Date(now.getTime() + durationDays * DAY_MS) : null;
     }
+    // Quien lo publica da por bueno su precio; suspenderlo solo cierra lo pendiente.
+    if (to === PropertyStatus.published) Object.assign(data, closeCheck(property));
+    if (action === 'pause') Object.assign(data, closeCheck(), { editedSinceSuspension: false });
     // La condición impide pisar un cambio simultáneo de otro administrador o del anunciante.
     const { count } = await tx.property.updateMany({ where: { id, status: property.status, updatedAt: property.updatedAt }, data });
     if (!count) throw stale();
@@ -296,6 +334,9 @@ export class AdminPropertiesService {
     });
     // Al aprobar o reactivar no queda observación; en los demás casos es el motivo que ve el anunciante.
     await recordModeration(tx, { propertyId: id, status: to, note: action === 'reactivate' ? null : note, reviewerId: adminId });
+    if (property.pendingCheckSince && data.pendingCheckSince === null) {
+      await this.outbox.enqueue(tx, DomainEvents.PropertyCheckClosed, new PropertyCheckClosedEvent(id));
+    }
     if (action === 'pause' || action === 'reactivate') {
       await this.outbox.enqueue(tx, DomainEvents.PropertyStatusChangedByAdmin, new PropertyStatusChangedByAdminEvent(id, property.ownerId, property.title, action, note));
     } else {
@@ -329,7 +370,7 @@ export class AdminPropertiesService {
       id: row.id,
       slug: row.slug,
       status: row.status,
-      availableTransitions: PropertyStatusMachine.availableTransitions(row.status, 'admin', row.operation),
+      availableTransitions: PropertyStatusMachine.adminTransitions(row),
       title: row.title,
       operation: row.operation,
       propertyType: row.propertyType,
@@ -351,12 +392,20 @@ export class AdminPropertiesService {
       expiresAt: row.expiresAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
+      pendingCheck: toPendingCheck(row),
+      editedSinceSuspension: isEditedSinceSuspension(row),
       owner: toOwnerDto(row.owner),
     };
   }
 
   private toAdmin(property: Prisma.PropertyGetPayload<{ include: typeof adminInclude }>): AdminPropertyDto {
-    return { ...this.mapper.toOwner(property, 'admin'), owner: { ...toOwnerDto(property.owner), phone: property.owner.phone } };
+    return {
+      ...this.mapper.toOwner(property),
+      availableTransitions: PropertyStatusMachine.adminTransitions(property),
+      pendingCheck: toPendingCheck(property),
+      editedSinceSuspension: isEditedSinceSuspension(property),
+      owner: { ...toOwnerDto(property.owner), phone: property.owner.phone },
+    };
   }
 }
 
@@ -368,6 +417,7 @@ function eligibleWhere(action: AdminPropertyAction): Prisma.PropertyWhereInput {
   if (action !== 'reactivate') return { status };
   return {
     status,
+    editedSinceSuspension: false,
     OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
     owner: { blockedAt: null, OR: [{ advertiser: null }, { advertiser: { verificationStatus: { not: VerificationStatus.suspended } } }] },
   };

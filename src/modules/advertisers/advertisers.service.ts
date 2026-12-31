@@ -1,7 +1,7 @@
 import { ConflictException, HttpException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { AdvertiserKind, DocumentKind, Prisma, Role, VerificationStatus } from '../../generated/prisma/client';
 import { paginate, type Paginated } from '../../common/dto/pagination.dto';
-import { DomainEvents, VerificationReviewedEvent } from '../../common/events/domain-events';
+import { DomainEvents, PropertyCheckClosedEvent, VerificationReviewedEvent } from '../../common/events/domain-events';
 import { reportError } from '../../common/monitoring/error-reporting';
 import { SecurityEvents } from '../../common/security/security-events.service';
 import { OutboxService } from '../outbox/outbox.service';
@@ -337,7 +337,8 @@ export class AdvertisersService {
       });
       // Una cuenta suspendida no puede mantener anuncios visibles.
       if (dto.decision === 'suspend') {
-        await suspendPublishedByAdmin(tx, userId, adminId, dto.feedback || null, dto.feedback || null);
+        const closed = await suspendPublishedByAdmin(tx, userId, adminId, dto.feedback || null, dto.feedback || null);
+        for (const id of closed) await this.outbox.enqueue(tx, DomainEvents.PropertyCheckClosed, new PropertyCheckClosedEvent(id));
       }
       await this.outbox.enqueue(tx, DomainEvents.VerificationReviewed, new VerificationReviewedEvent(userId, dto.decision, rule.to));
     });

@@ -186,7 +186,7 @@ describe('Administración de propiedades (e2e)', () => {
 
   it('acción masiva por ids: informa de los omitidos', async () => {
     const body = { action: 'pause', note: 'Revisión general', selection: { mode: 'ids', ids: [cheap, expensive, pending, 'n001'] } };
-    expect((await expectStatus(bulk('bulk/preview', { ...body, note: undefined }), 200)).body).toEqual({ matched: 3, eligible: 2 });
+    expect((await expectStatus(bulk('bulk/preview', { ...body, note: undefined }), 200)).body).toEqual({ matched: 3, eligible: 2, asOf: expect.any(String) });
     expect((await detail(cheap)).status).toBe('published');
     expect((await bulk('bulk', { ...body, note: undefined })).status).toBe(400);
 
@@ -201,7 +201,7 @@ describe('Administración de propiedades (e2e)', () => {
 
   it('acción masiva por filtro: mismo formato que la query y comprobación del alcance', async () => {
     const body = { action: 'reactivate', selection: { mode: 'filter', filter: { status: 'suspended,published', minPrice: 100, hasImages: 'true' }, excludeIds: [expensive] } };
-    expect((await expectStatus(bulk('bulk/preview', body), 200)).body).toEqual({ matched: 1, eligible: 1 });
+    expect((await expectStatus(bulk('bulk/preview', body), 200)).body).toEqual({ matched: 1, eligible: 1, asOf: expect.any(String) });
     expect((await bulk('bulk', body)).status).toBe(400); // falta expectedCount
     expect((await bulk('bulk', { ...body, expectedCount: 1, selection: { mode: 'filter' } })).status).toBe(400);
     expect((await bulk('bulk', { ...body, expectedCount: 1, selection: { mode: 'filter', filter: { ownerEmail: 'x' } } })).status).toBe(400);
@@ -239,7 +239,7 @@ describe('Administración de propiedades (e2e)', () => {
     await expectStatus(api.patch(path).set(auth).send({ salePrice: 550_000 }), 200);
     expect((await expectStatus(own('in_review'), 200)).body).toMatchObject({ status: 'in_review', rejectionReason: null });
     await expectStatus(api.post(`/admin/properties/${cheap}/review`).set(asAdmin()).send({ decision: 'approve' }), 200);
-    expect((await history(cheap)).slice(0, 3).map((item) => item.action)).toEqual(['approved', 'submitted', 'paused']);
+    expect((await history(cheap)).slice(0, 4).map((item) => item.action)).toEqual(['approved', 'submitted', 'edited', 'paused']);
   });
 
   it('pausa del anunciante: la reactiva él al instante y administración no la toca', async () => {
@@ -280,6 +280,6 @@ describe('Administración de propiedades (e2e)', () => {
     expect(res.status).toBe(409);
     expect(errorCode(res)).toBe('owner_not_active');
     const preview = await expectStatus(bulk('bulk/preview', { action: 'reactivate', selection: { mode: 'ids', ids: [cheap] } }), 200);
-    expect(preview.body).toEqual({ matched: 1, eligible: 0 });
+    expect(preview.body).toEqual({ matched: 1, eligible: 0, asOf: expect.any(String) });
   });
 });

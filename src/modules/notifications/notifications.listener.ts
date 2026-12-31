@@ -2,13 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { NotificationType } from '../../generated/prisma/client';
 import {
-  DomainEvents, PropertyExpiringEvent, PropertyReportedEvent, PropertyReportResolvedEvent, PropertyReviewedEvent, PropertyStatusChangedByAdminEvent, PropertySubmittedEvent,
+  DomainEvents, PropertyCheckClosedEvent, PropertyExpiringEvent, PropertySensitiveEditEvent, PropertyReportedEvent, PropertyReportResolvedEvent, PropertyReviewedEvent, PropertyStatusChangedByAdminEvent, PropertySubmittedEvent,
   PropertyWithdrawnEvent,
   VerificationReviewedEvent,
 } from '../../common/events/domain-events';
 import type { OutboxEventMeta } from '../outbox/outbox.relay';
 import { NotificationsDelivery } from './notifications-delivery.service';
-import { NotificationsService } from './notifications.service';
+import { NotificationsService, type ResolvableType } from './notifications.service';
 
 const PROPERTY_TYPES: Record<PropertyReviewedEvent['decision'], NotificationType> = {
   approve: NotificationType.property_accepted,
@@ -115,6 +115,25 @@ export class NotificationsListener {
     await this.delivery.deliver(created);
   }
 
+  /** Aviso a los administradores: un anuncio aprobado cambió de contacto o bajó mucho de precio. */
+  @OnEvent(DomainEvents.PropertySensitiveEdit, CONSUMER)
+  async onPropertySensitiveEdit(event: PropertySensitiveEditEvent, meta?: OutboxEventMeta): Promise<void> {
+    const { eventId } = requireMeta(meta);
+    const created = await this.notifications.createForEvent(await this.notifications.adminIds(), {
+      eventId,
+      type: NotificationType.property_sensitive_edit,
+      propertyId: event.propertyId,
+      params: { propertyTitle: event.propertyTitle },
+    });
+    await this.delivery.deliver(created);
+  }
+
+  @OnEvent(DomainEvents.PropertyCheckClosed, CONSUMER)
+  async onPropertyCheckClosed(event: PropertyCheckClosedEvent, meta?: OutboxEventMeta): Promise<void> {
+    requireMeta(meta);
+    await this.resolve(NotificationType.property_sensitive_edit, event.propertyId);
+  }
+
   @OnEvent(DomainEvents.PropertyReportResolved, CONSUMER)
   async onPropertyReportResolved(event: PropertyReportResolvedEvent, meta?: OutboxEventMeta): Promise<void> {
     const { eventId } = requireMeta(meta);
@@ -128,7 +147,7 @@ export class NotificationsListener {
     await this.resolve(NotificationType.property_reported, event.propertyId);
   }
 
-  private async resolve(type: 'property_submitted' | 'property_reported', propertyId: string): Promise<void> {
+  private async resolve(type: ResolvableType, propertyId: string): Promise<void> {
     await this.delivery.resolved(type, propertyId, await this.notifications.resolvePending(type, propertyId));
   }
 

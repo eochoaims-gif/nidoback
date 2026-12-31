@@ -5,7 +5,7 @@ import { recordModeration, type ModerationEntry } from './property-moderation';
 /** Acciones del historial de un anuncio (contrato de administración de propiedades, sección 4). */
 export const PROPERTY_HISTORY_ACTIONS = [
   'submitted', 'withdrawn', 'approved', 'rejected', 'changes_requested',
-  'paused', 'reactivated', 'expired', 'featured', 'unfeatured', 'renewed', 'owner_status', 'edited',
+  'paused', 'reactivated', 'expired', 'featured', 'unfeatured', 'renewed', 'owner_status', 'edited', 'checked',
 ] as const;
 export type PropertyHistoryAction = (typeof PROPERTY_HISTORY_ACTIONS)[number];
 
@@ -42,6 +42,7 @@ export function ownerHistoryAction(from: PropertyStatus, to: PropertyStatus): Pr
 /**
  * Suspende todos los anuncios publicados de un anunciante (cuenta bloqueada o suspendida) y lo registra.
  * `note` queda en el historial (solo administración); `ownerNote` es lo que ve el anunciante.
+ * Devuelve los que tenían cambios sensibles por comprobar, para cerrar su aviso (`PropertyCheckClosed`).
  */
 export async function suspendPublishedByAdmin(
   tx: Prisma.TransactionClient,
@@ -49,12 +50,14 @@ export async function suspendPublishedByAdmin(
   adminId: string,
   note: string | null,
   ownerNote: string | null,
-): Promise<void> {
+): Promise<string[]> {
   const suspended = await tx.property.updateManyAndReturn({
     where: { ownerId, status: PropertyStatus.published },
-    data: { status: PropertyStatus.suspended },
-    select: { id: true },
+    data: { status: PropertyStatus.suspended, editedSinceSuspension: false },
+    select: { id: true, pendingCheckSince: true },
   });
+  const pending = suspended.filter((property) => property.pendingCheckSince).map(({ id }) => id);
+  if (pending.length) await tx.property.updateMany({ where: { id: { in: pending } }, data: { pendingCheckSince: null, pendingCheckReasons: [] } });
   await recordPropertyHistory(
     tx,
     ...suspended.map(({ id }): PropertyHistoryEntry => ({
@@ -65,4 +68,5 @@ export async function suspendPublishedByAdmin(
     tx,
     ...suspended.map(({ id }): ModerationEntry => ({ propertyId: id, status: PropertyStatus.suspended, note: ownerNote, reviewerId: adminId })),
   );
+  return pending;
 }

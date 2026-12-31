@@ -349,6 +349,16 @@ model Property {
   /// Fin del destacado comprado. null = sin fecha de fin (lo puso administración) o no destacado.
   featuredUntil DateTime? @db.Timestamptz(3)
 
+  /// Último precio aprobado o comprobado por administración (domain/sensitive-changes.ts).
+  approvedSalePrice     Int?
+  approvedRentPrice     Int?
+  /// Cambio de contacto o de precio por comprobar. null = nada pendiente. Solo cuenta en `published` y `paused`.
+  pendingCheckSince     DateTime? @db.Timestamptz(3)
+  /// SensitiveReason[].
+  pendingCheckReasons   String[]  @default([])
+  /// El anunciante lo cambió después de suspenderlo: solo vuelve a publicarse pasando por revisión.
+  editedSinceSuspension Boolean   @default(false)
+
   publishedAt DateTime? @db.Timestamptz(3)
   expiresAt   DateTime? @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
@@ -375,6 +385,7 @@ model Property {
   @@index([latitude, longitude])
   @@index([expiresAt])
   @@index([featuredUntil])
+  @@index([pendingCheckSince])
 }
 
 /// Textos y características secundarias de un anuncio: solo se leen en la ficha y al editar.
@@ -549,6 +560,8 @@ enum NotificationType {
   property_reactivated
   /// A administración: un anuncio recibió su primera denuncia pendiente.
   property_reported
+  /// A administración: cambió el contacto o bajó mucho el precio de un anuncio ya aprobado.
+  property_sensitive_edit
   /// A quien denunció con su cuenta: resultado de la revisión.
   report_upheld
   report_dismissed

@@ -16,6 +16,9 @@ export interface EventNotificationInput {
   params?: NotificationDto['params'];
 }
 
+/** Avisos a administración que dejan de requerir acción cuando alguien los atiende. */
+export type ResolvableType = Extract<NotificationType, 'property_submitted' | 'property_reported' | 'property_sensitive_edit'>;
+
 /** Sin leer, no archivadas, no eliminadas: lo que cuenta el contador. */
 const UNREAD = { deletedAt: null, archivedAt: null, readAt: null } satisfies Prisma.NotificationWhereInput;
 
@@ -60,7 +63,7 @@ export class NotificationsService {
    * Ya no hay nada que revisar: los avisos de ese tipo sobre el anuncio quedan resueltos (y leídos)
    * para todos los administradores. Devuelve a quién afectó.
    */
-  async resolvePending(type: 'property_submitted' | 'property_reported', propertyId: string): Promise<string[]> {
+  async resolvePending(type: ResolvableType, propertyId: string): Promise<string[]> {
     const where = { type, propertyId, resolvedAt: null } satisfies Prisma.NotificationWhereInput;
     const affected = await this.prisma.notification.findMany({ where, select: { userId: true }, distinct: ['userId'] });
     if (!affected.length) return [];

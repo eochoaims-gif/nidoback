@@ -2275,10 +2275,10 @@
                 "enum": [
                   "draft",
                   "in_review",
-                  "rejected",
-                  "suspended",
                   "published",
                   "paused",
+                  "suspended",
+                  "rejected",
                   "sold",
                   "rented",
                   "expired"
@@ -2379,13 +2379,13 @@
               "items": {
                 "type": "string",
                 "enum": [
-                  "not_started",
                   "draft",
                   "in_review",
-                  "changes_requested",
-                  "approved",
+                  "suspended",
                   "rejected",
-                  "suspended"
+                  "not_started",
+                  "changes_requested",
+                  "approved"
                 ]
               }
             }
@@ -2416,6 +2416,19 @@
             "required": false,
             "in": "query",
             "description": "`false` = anuncios sin fotos.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "pendingCheck",
+            "required": false,
+            "in": "query",
+            "description": "`true` = con cambios de contacto o de precio por comprobar.",
             "schema": {
               "type": "string",
               "enum": [
@@ -2949,7 +2962,7 @@
             }
           },
           "409": {
-            "description": "`stale_property`, `invalid_status_transition` u `owner_not_active`."
+            "description": "`stale_property`, `invalid_status_transition`, `owner_not_active` o `edited_since_suspension`."
           }
         },
         "security": [
@@ -2957,7 +2970,56 @@
             "bearer": []
           }
         ],
-        "summary": "`pause` detiene un anuncio publicado (pasa a `suspended`); `reactivate` lo vuelve a publicar. Notifica al anunciante. 409 stale_property, owner_not_active.",
+        "summary": "`pause` detiene un anuncio publicado (pasa a `suspended`); `reactivate` lo vuelve a publicar. Notifica al anunciante. 409 stale_property, owner_not_active, edited_since_suspension.",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/properties/{id}/check": {
+      "post": {
+        "operationId": "AdminPropertiesController_check",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckPropertyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPropertyDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`stale_property` o `nothing_to_check`."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Da por comprobados los cambios de contacto o de precio. El precio actual pasa a ser la referencia.",
         "tags": [
           "admin"
         ]
@@ -4962,13 +5024,13 @@
               "items": {
                 "type": "string",
                 "enum": [
-                  "not_started",
                   "draft",
                   "in_review",
-                  "changes_requested",
-                  "approved",
+                  "suspended",
                   "rejected",
-                  "suspended"
+                  "not_started",
+                  "changes_requested",
+                  "approved"
                 ]
               }
             }
@@ -7436,7 +7498,7 @@
           "rejectionReason": {
             "type": "string",
             "nullable": true,
-            "description": "Motivo de administración si el anuncio está rechazado o suspendido."
+            "description": "Motivo de administración si el anuncio está rechazado, suspendido o en borrador con una observación vigente."
           },
           "publicSlug": {
             "type": "string",
@@ -8188,6 +8250,29 @@
           "percentage"
         ]
       },
+      "PendingCheckDto": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "contact",
+                "price_drop"
+              ]
+            }
+          }
+        },
+        "required": [
+          "since",
+          "reasons"
+        ]
+      },
       "AdvertiserKind": {
         "type": "string",
         "enum": [
@@ -8362,6 +8447,20 @@
             "type": "string",
             "format": "date-time"
           },
+          "pendingCheck": {
+            "nullable": true,
+            "description": "Cambios sensibles posteriores a la aprobación, sin comprobar. Solo en `published` y `paused`.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PendingCheckDto"
+              }
+            ]
+          },
+          "editedSinceSuspension": {
+            "type": "boolean",
+            "description": "Editado tras suspenderlo: no se puede reactivar, tiene que pasar por revisión."
+          },
           "owner": {
             "$ref": "#/components/schemas/AdminPropertyOwnerDto"
           }
@@ -8392,6 +8491,8 @@
           "expiresAt",
           "createdAt",
           "updatedAt",
+          "pendingCheck",
+          "editedSinceSuspension",
           "owner"
         ]
       },
@@ -8406,11 +8507,16 @@
             "additionalProperties": {
               "type": "number"
             }
+          },
+          "pendingCheck": {
+            "type": "number",
+            "description": "Anuncios con cambios sensibles por comprobar."
           }
         },
         "required": [
           "total",
-          "byStatus"
+          "byStatus",
+          "pendingCheck"
         ]
       },
       "AdminPropertiesFilterDto": {
@@ -8428,10 +8534,10 @@
               "enum": [
                 "draft",
                 "in_review",
-                "rejected",
-                "suspended",
                 "published",
                 "paused",
+                "suspended",
+                "rejected",
                 "sold",
                 "rented",
                 "expired"
@@ -8497,13 +8603,13 @@
             "items": {
               "type": "string",
               "enum": [
-                "not_started",
                 "draft",
                 "in_review",
-                "changes_requested",
-                "approved",
+                "suspended",
                 "rejected",
-                "suspended"
+                "not_started",
+                "changes_requested",
+                "approved"
               ]
             },
             "description": "CSV de: not_started, draft, in_review, changes_requested, approved, rejected, suspended."
@@ -8526,6 +8632,14 @@
               "false"
             ],
             "description": "`false` = anuncios sin fotos."
+          },
+          "pendingCheck": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "description": "`true` = con cambios de contacto o de precio por comprobar."
           },
           "minPrice": {
             "type": "number",
@@ -8662,11 +8776,17 @@
           "eligible": {
             "type": "number",
             "description": "Cuántos admiten la acción ahora mismo."
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Hora del servidor: enviarla como `asOf` al aplicar la acción."
           }
         },
         "required": [
           "matched",
-          "eligible"
+          "eligible",
+          "asOf"
         ]
       },
       "BulkActionDto": {
@@ -8695,6 +8815,19 @@
             "type": "number",
             "minimum": 0,
             "description": "Obligatorio con `mode: filter`: `matched` de la vista previa."
+          },
+          "versions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "id → `updatedAt` que vio el administrador. Los que cambiaron van a `skipped` con `stale_property`; un id ausente no se comprueba."
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "`asOf` de la vista previa. Los anuncios cambiados después van a `skipped` con `stale_property`."
           }
         },
         "required": [
@@ -9066,6 +9199,20 @@
             "type": "string",
             "format": "date-time"
           },
+          "pendingCheck": {
+            "nullable": true,
+            "description": "Cambios sensibles posteriores a la aprobación, sin comprobar. Solo en `published` y `paused`.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PendingCheckDto"
+              }
+            ]
+          },
+          "editedSinceSuspension": {
+            "type": "boolean",
+            "description": "Editado tras suspenderlo: no se puede reactivar, tiene que pasar por revisión."
+          },
           "owner": {
             "$ref": "#/components/schemas/AdminPropertyOwnerDetailDto"
           }
@@ -9123,6 +9270,8 @@
           "expiresAt",
           "createdAt",
           "updatedAt",
+          "pendingCheck",
+          "editedSinceSuspension",
           "owner"
         ]
       },
@@ -9177,7 +9326,8 @@
               "unfeatured",
               "renewed",
               "owner_status",
-              "edited"
+              "edited",
+              "checked"
             ],
             "type": "string"
           },
@@ -9230,7 +9380,7 @@
                 "field"
               ]
             },
-            "description": "Solo en `edited`: campos cambiados por el anunciante en un anuncio publicado o pausado."
+            "description": "Solo en `edited`: campos cambiados por el anunciante en un anuncio publicado, pausado o suspendido (`media` = archivos)."
           },
           "createdAt": {
             "type": "string",
@@ -9300,6 +9450,16 @@
         "required": [
           "action"
         ]
+      },
+      "CheckPropertyDto": {
+        "type": "object",
+        "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "`updatedAt` que se está viendo. Si ya cambió: 409 stale_property."
+          }
+        }
       },
       "UpdateHighlightDto": {
         "type": "object",

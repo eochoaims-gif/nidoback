@@ -7,7 +7,7 @@ import { Roles } from '../../../common/decorators/roles.decorator';
 import type { Paginated } from '../../../common/dto/pagination.dto';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user';
 import {
-  AdminPropertiesQueryDto, BulkActionDto, BulkPreviewDto, ChangeAdminStatusDto, ReviewPropertyDto, UpdateHighlightDto,
+  AdminPropertiesQueryDto, BulkActionDto, BulkPreviewDto, ChangeAdminStatusDto, CheckPropertyDto, ReviewPropertyDto, UpdateHighlightDto,
 } from './admin-properties.dto';
 import {
   AdminPropertyDto, AdminPropertyListItemDto, AdminPropertyStatsDto, BulkPreviewResultDto, BulkResultDto, PropertyHistoryItemDto,
@@ -91,11 +91,20 @@ export class AdminPropertiesController {
 
   @Post(':id/status')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '`pause` detiene un anuncio publicado (pasa a `suspended`); `reactivate` lo vuelve a publicar. Notifica al anunciante. 409 stale_property, owner_not_active.' })
+  @ApiOperation({ summary: '`pause` detiene un anuncio publicado (pasa a `suspended`); `reactivate` lo vuelve a publicar. Notifica al anunciante. 409 stale_property, owner_not_active, edited_since_suspension.' })
   @ApiOkResponse({ type: AdminPropertyDto })
-  @ApiConflictResponse({ description: '`stale_property`, `invalid_status_transition` u `owner_not_active`.' })
+  @ApiConflictResponse({ description: '`stale_property`, `invalid_status_transition`, `owner_not_active` o `edited_since_suspension`.' })
   changeStatus(@CurrentUser() admin: AuthenticatedUser, @Param('id', ParsePropertyIdPipe) id: string, @Body() dto: ChangeAdminStatusDto): Promise<AdminPropertyDto> {
     return this.properties.changeStatus(admin.id, id, dto);
+  }
+
+  @Post(':id/check')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Da por comprobados los cambios de contacto o de precio. El precio actual pasa a ser la referencia.' })
+  @ApiOkResponse({ type: AdminPropertyDto })
+  @ApiConflictResponse({ description: '`stale_property` o `nothing_to_check`.' })
+  check(@CurrentUser() admin: AuthenticatedUser, @Param('id', ParsePropertyIdPipe) id: string, @Body() dto: CheckPropertyDto): Promise<AdminPropertyDto> {
+    return this.properties.check(admin.id, id, dto);
   }
 
   @Patch(':id/highlight')

@@ -17,6 +17,8 @@ export const DomainEvents = {
   VerificationReviewed: 'advertiser.verification.reviewed',
   PropertyReported: 'property.reported',
   PropertyReportResolved: 'property.report_resolved',
+  PropertySensitiveEdit: 'property.sensitive_edit',
+  PropertyCheckClosed: 'property.check_closed',
 } as const;
 
 export type PropertyReviewDecision = 'approve' | 'reject' | 'request_changes';
@@ -78,6 +80,19 @@ export class PropertyReportedEvent {
     readonly propertyId: string,
     readonly propertyTitle: string,
   ) {}
+}
+
+/** Un anuncio aprobado cambió de contacto o bajó mucho de precio: se avisa a los administradores. */
+export class PropertySensitiveEditEvent {
+  constructor(
+    readonly propertyId: string,
+    readonly propertyTitle: string,
+  ) {}
+}
+
+/** Ya no hay cambios por comprobar en el anuncio. */
+export class PropertyCheckClosedEvent {
+  constructor(readonly propertyId: string) {}
 }
 
 /** Un administrador resolvió las denuncias de un anuncio: se avisa a quienes denunciaron con su cuenta. */

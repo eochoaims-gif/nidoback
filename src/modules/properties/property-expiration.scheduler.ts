@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { NotificationType, PropertyStatus } from '../../generated/prisma/client';
-import { DomainEvents, PropertyExpiringEvent } from '../../common/events/domain-events';
+import { DomainEvents, PropertyCheckClosedEvent, PropertyExpiringEvent } from '../../common/events/domain-events';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OutboxService } from '../outbox/outbox.service';
 import { recordPropertyHistory, type PropertyHistoryEntry } from './domain/property-history';
@@ -28,12 +28,16 @@ export class PropertyExpirationScheduler {
         const rows = await tx.property.updateManyAndReturn({
           where: { status: fromStatus, expiresAt: { lte: now } },
           data: { status: PropertyStatus.expired },
-          select: { id: true },
+          select: { id: true, pendingCheckSince: true },
         });
         await recordPropertyHistory(
           tx,
           ...rows.map(({ id }): PropertyHistoryEntry => ({ propertyId: id, actorId: null, action: 'expired', fromStatus, toStatus: PropertyStatus.expired })),
         );
+        // Vencido deja de verse: ya no hay nada que comprobar.
+        for (const { id } of rows.filter((row) => row.pendingCheckSince)) {
+          await this.outbox.enqueue(tx, DomainEvents.PropertyCheckClosed, new PropertyCheckClosedEvent(id));
+        }
         count += rows.length;
       }
       return count;
@@ -68,7 +72,7 @@ export class PropertyExpirationScheduler {
       );
       if (enqueued) warned++;
     }
-    if (warned) this.outbox.dispatch();
+    if (warned || expired) this.outbox.dispatch();
 
     if (expired || warned) this.logger.log(`Vencidos: ${expired}; avisos: ${warned}`);
     return { expired, warned };

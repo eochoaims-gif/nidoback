@@ -8,6 +8,8 @@ import { FilesService } from '../storage/files.service';
 import { PENDING_PASSWORD_HASH } from '../auth/password-hasher.service';
 import { TokenService } from '../auth/token.service';
 import { countPropertiesByOwner, type OwnerPropertyCounts } from '../properties/domain/property-counts';
+import { DomainEvents, PropertyCheckClosedEvent } from '../../common/events/domain-events';
+import { OutboxService } from '../outbox/outbox.service';
 import { suspendPublishedByAdmin } from '../properties/domain/property-history';
 import type { AdminUserDto, AdminUserSortField, AdminUserStatsDto, AdminUsersQueryDto } from './dto/admin-users.dto';
 
@@ -23,6 +25,7 @@ type UserRow = Prisma.UserGetPayload<{ select: typeof userSelect }>;
 @Injectable()
 export class AdminUsersService {
   constructor(
+    private readonly outbox: OutboxService,
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
     private readonly accounts: AccountService,
@@ -78,8 +81,10 @@ export class AdminUsersService {
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({ where: { id: userId }, data: { blockedAt: new Date(), blockedReason: reason, tokenVersion: { increment: 1 } } });
       // El motivo del bloqueo es interno: no se le muestra al anunciante.
-      await suspendPublishedByAdmin(tx, userId, adminId, reason, null);
+      const closed = await suspendPublishedByAdmin(tx, userId, adminId, reason, null);
+      for (const id of closed) await this.outbox.enqueue(tx, DomainEvents.PropertyCheckClosed, new PropertyCheckClosedEvent(id));
     });
+    this.outbox.dispatch();
     await this.tokens.revokeAllForUser(userId);
     this.security.record('account_blocked', { userId, actorId: adminId, detail: `reason=${reason}` });
     return this.findOne(userId);
